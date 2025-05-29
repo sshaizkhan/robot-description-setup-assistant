@@ -41,19 +41,22 @@
 #include <moveit_setup_framework/data/urdf_config.hpp>
 #include <qboxlayout.h>
 #include <rviz_rendering/render_window.hpp>
+#include <urdf_parser/urdf_parser.h>
 
 namespace robot_description::setup_framework
 {
 RVizPanel::RVizPanel(QWidget* parent,
-                     const rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr& node_abstraction,
-                     const moveit_setup::DataWarehousePtr& config_data)
+                     const rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr& node_abstraction)
   : QWidget(parent)
   , parent_(parent)
+  , robot_model_display_(nullptr)
   , node_abstraction_(node_abstraction)
   , node_(node_abstraction_.lock()->get_raw_node())
-  , config_data_(config_data)
 {
   logger_ = std::make_shared<rclcpp::Logger>(node_->get_logger().get_child("RVizPanel"));
+  robot_config_ = std::make_shared<SimpleRobotConfig>();
+
+  robot_description_pub_ = node_->create_publisher<std_msgs::msg::String>("robot_description", rclcpp::QoS(1).transient_local());
 }
 
 void RVizPanel::initialize()
@@ -74,37 +77,40 @@ void RVizPanel::initialize()
   rviz_common::ToolManager* tm = rviz_manager_->getToolManager();
   tm->addTool("rviz_default_plugins/MoveCamera");
 
-  // Initialize or update robot_state_display_
-  robot_state_display_ = new moveit_rviz_plugin::RobotStateDisplay();
-  robot_state_display_->setName("Robot State");
-  rviz_manager_->addDisplay(robot_state_display_, true);
+  // Setup robot model display
+  setupRobotModelDisplay();
 
   updateFixedFrame();
 
-  robot_state_display_->subProp("Robot State Topic")->setValue(QString::fromStdString(MOVEIT_ROBOT_STATE));
-  robot_state_display_->subProp("Robot Description")->setValue(QString::fromStdString(ROBOT_DESCRIPTION));
-  robot_state_display_->setVisible(true);
+  QVBoxLayout* layout = new QVBoxLayout(this);
+  layout->addWidget(rviz_render_panel_.get());
 
   rviz_common::ViewController* view = rviz_manager_->getViewManager()->getCurrent();
   view->subProp("Distance")->setValue(2.0f);
 
-  QVBoxLayout* rviz_layout = new QVBoxLayout();
-  rviz_layout->addWidget(rviz_render_panel_.get());
-  setLayout(rviz_layout);
-
-  QBoxLayout* btn_layout = new QHBoxLayout();
-  rviz_layout->addLayout(btn_layout);
-
-  QCheckBox* btn;
-  btn_layout->addWidget(btn = new QCheckBox("visual"), 0);
-  btn->setChecked(true);
-  connect(btn, &QCheckBox::toggled,
-          [this](bool checked) { robot_state_display_->subProp("Visual Enabled")->setValue(checked); });
-
-  btn_layout->addWidget(btn = new QCheckBox("collision"), 1);
-  btn->setChecked(false);
-  connect(btn, &QCheckBox::toggled,
-          [this](bool checked) { robot_state_display_->subProp("Collision Enabled")->setValue(checked); });
+  // Simple controls
+  QHBoxLayout* controls = new QHBoxLayout();
+  QCheckBox* visual_check = new QCheckBox("Visual");
+  visual_check->setChecked(true);
+  QCheckBox* collision_check = new QCheckBox("Collision");
+  collision_check->setChecked(false);
+  
+  controls->addWidget(visual_check);
+  controls->addWidget(collision_check);
+  layout->addLayout(controls);
+  
+  // Connect controls
+  connect(visual_check, &QCheckBox::toggled, [this](bool checked) {
+    if (robot_model_display_) {
+      robot_model_display_->subProp("Visual Enabled")->setValue(checked);
+    }
+  });
+  
+  connect(collision_check, &QCheckBox::toggled, [this](bool checked) {
+    if (robot_model_display_) {
+      robot_model_display_->subProp("Collision Enabled")->setValue(checked);
+    }
+  });
 }
 
 RVizPanel::~RVizPanel()
@@ -113,31 +119,73 @@ RVizPanel::~RVizPanel()
   rviz_render_panel_.reset();
 }
 
-moveit::core::RobotModelPtr RVizPanel::getRobotModel() const
+void RVizPanel::setupRobotModelDisplay()
 {
-  std::shared_ptr<moveit_setup::URDFConfig> urdf = config_data_->get<moveit_setup::URDFConfig>("urdf");
-
-  if (!urdf->isConfigured())
-  {
-    return nullptr;
-  }
-
-  std::shared_ptr<moveit_setup::SRDFConfig> srdf = config_data_->get<moveit_setup::SRDFConfig>("srdf");
-
-  return srdf->getRobotModel();
+  // Create RViz's native robot model display (NO MoveIt!)
+  robot_model_display_ = new rviz_default_plugins::displays::RobotModelDisplay();
+  robot_model_display_->setName("Robot Model");
+  
+  // Add to manager (manager takes ownership)
+  rviz_manager_->addDisplay(robot_model_display_, true);
+  
+  // Configure display to use robot_description topic
+  robot_model_display_->subProp("Robot Description")->setValue("robot_description");
+  robot_model_display_->subProp("Visual Enabled")->setValue(true);
+  robot_model_display_->subProp("Collision Enabled")->setValue(false);
+  robot_model_display_->show();
 }
 
-void RVizPanel::updateFixedFrame()
+bool RVizPanel::loadRobotFromURDF(const std::filesystem::path& urdf_path, 
+                                 const std::string& xacro_args)
 {
-  moveit::core::RobotModelPtr rm = getRobotModel();
-  if (rm && rviz_manager_ && robot_state_display_)
-  {
-    std::string frame = rm->getModelFrame();
-    rviz_manager_->setFixedFrame(QString::fromStdString(frame));
-    robot_state_display_->reset();
-    robot_state_display_->setVisible(true);
+  try {
+    std::string urdf_content;
+    
+    // Handle xacro files (if needed)
+    if (urdf_path.extension() == ".xacro") {
+      if (!processXacroFile(urdf_path, xacro_args, urdf_content)) {
+        RCLCPP_ERROR(node_->get_logger(), "Failed to process xacro file: %s", urdf_path.c_str());
+        return false;
+      }
+    } else {
+      // Read URDF file directly
+      std::ifstream file(urdf_path);
+      if (!file.is_open()) {
+        RCLCPP_ERROR(node_->get_logger(), "Failed to open URDF file: %s", urdf_path.c_str());
+        return false;
+      }
+      
+      urdf_content = std::string((std::istreambuf_iterator<char>(file)),
+                                std::istreambuf_iterator<char>());
+    }
+    
+    // Parse URDF (using urdf package directly, no MoveIt)
+    robot_config_->urdf_model = urdf::parseURDF(urdf_content);
+    if (!robot_config_->urdf_model) {
+      RCLCPP_ERROR(node_->get_logger(), "Failed to parse URDF content");
+      return false;
+    }
+    
+    // Store configuration
+    robot_config_->urdf_path = urdf_path;
+    robot_config_->xacro_args = xacro_args;
+    robot_config_->robot_name = robot_config_->urdf_model->getName();
+    robot_config_->is_loaded = true;
+    
+    // Publish robot description for RViz
+    publishRobotDescription();
+    
+    RCLCPP_INFO(node_->get_logger(), "Successfully loaded robot: %s", 
+                robot_config_->robot_name.c_str());
+    
+    return true;
+    
+  } catch (const std::exception& e) {
+    RCLCPP_ERROR(node_->get_logger(), "Exception loading URDF: %s", e.what());
+    return false;
   }
 }
+
 
 void RVizPanel::highlightLinkEvent(const std::string& link_name, const QColor& color)
 {

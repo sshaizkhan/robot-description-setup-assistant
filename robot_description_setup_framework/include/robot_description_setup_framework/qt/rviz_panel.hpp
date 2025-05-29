@@ -37,6 +37,7 @@
 #pragma once
 
 // ROS2 includes
+#include <filesystem>
 #include <rclcpp/logger.hpp>
 
 //  Rviz includes
@@ -47,11 +48,12 @@
 #include <rviz_common/view_controller.hpp>
 #include <rviz_common/tool_manager.hpp>
 
-// MoveIt includes
-#include <moveit/robot_state_rviz_plugin/robot_state_display.h>
-#include <moveit_setup_framework/data_warehouse.hpp>
-#include <moveit_setup_framework/data/srdf_config.hpp>
-#include <moveit_setup_framework/data/urdf_config.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <rviz_common/render_panel.hpp>
+#include <rviz_common/visualization_manager.hpp>
+#include <rviz_default_plugins/displays/robot_model/robot_model_display.hpp>
+#include <urdf/model.h>
+#include <QWidget>
 
 // Qt includes
 #include <QWidget>
@@ -64,15 +66,29 @@
 
 namespace robot_description::setup_framework
 {
-static const std::string ROBOT_DESCRIPTION = "robot_description";
-static const std::string MOVEIT_ROBOT_STATE = "moveit_robot_state";
+struct SimpleRobotConfig {
+    std::string robot_name;
+    std::filesystem::path urdf_path;
+    std::string xacro_args;
+    urdf::ModelSharedPtr urdf_model;
+    bool is_loaded = false;
+};
+
 
 class RVizPanel : public QWidget, public rviz_common::WindowManagerInterface
 {
   Q_OBJECT
 public:
-  RVizPanel(QWidget* parent, const rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr& node_abstraction,
-            const moveit_setup::DataWarehousePtr& config_data);
+  RVizPanel(QWidget* parent, 
+            const rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr& node_abstraction);
+  ~RVizPanel() override;
+
+  bool loadRobotFromURDF(const std::filesystem::path& urdf_path, const std::string& xacro_args = "");
+  void updateVisualization();
+  void setRobotVisible(bool visible);
+
+  bool isReadyForInitialization() const { return robot_config_ && robot_config_->is_loaded; }
+  void initialize();
 
   // move constructor, move assignment, copy constructor, and copy assignment operators are deleted
   RVizPanel(const RVizPanel&) = delete;
@@ -80,22 +96,11 @@ public:
   RVizPanel(RVizPanel&&) = delete;
   RVizPanel& operator=(RVizPanel&&) = delete;
 
-  ~RVizPanel() override;
-
-  bool isReadyForInitialization()
-  {
-    if (getRobotModel() != nullptr)
-      model_loaded_ = true;
-
-    return rviz_render_panel_ == nullptr && model_loaded_;
-  }
-
   bool isRobotModelLoaded() const
   {
     return model_loaded_;
   }
 
-  void initialize();
   void updateFixedFrame();
 
   QWidget* getParentWindow() override
@@ -155,18 +160,25 @@ protected Q_SLOTS:
   void unhighlightAllEvent();
 
 protected:
-  moveit::core::RobotModelPtr getRobotModel() const;
 
   QWidget* parent_;
   std::unique_ptr<rviz_common::RenderPanel> rviz_render_panel_;
   std::unique_ptr<rviz_common::VisualizationManager> rviz_manager_;
-  moveit_rviz_plugin::RobotStateDisplay* robot_state_display_;
+  std::shared_ptr<SimpleRobotConfig> robot_config_;
+  rviz_default_plugins::displays::RobotModelDisplay* robot_model_display_; // Raw pointer - owned by manager
+
   rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr node_abstraction_;
   rclcpp::Node::SharedPtr node_;
   std::shared_ptr<rclcpp::Logger> logger_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr robot_description_pub_;
 
   bool model_loaded_{ false };
 
-  moveit_setup::DataWarehousePtr config_data_;
+  bool processXacroFile(const std::filesystem::path& xacro_path, 
+                       const std::string& xacro_args,
+                       std::string& urdf_content);
+  void publishRobotDescription();
+  void setupRobotModelDisplay();
+
 };
 }  // namespace robot_description::setup_framework
