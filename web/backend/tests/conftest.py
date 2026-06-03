@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,10 @@ ROBOTS_YAML = (
     / "config"
     / "robots.yaml"
 )
+
+# Ensure the module-level `app = create_app()` in rdsa_web.app can locate the
+# catalog at import time without requiring an installed ROS package.
+os.environ.setdefault("RDSA_ROBOTS_YAML", str(ROBOTS_YAML))
 
 
 @pytest.fixture

@@ -1,15 +1,61 @@
 """FastAPI application factory and routes."""
 from __future__ import annotations
 
-from fastapi import FastAPI
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+
+from .catalog import RobotCatalog
+from .models import CategoryInfo, RobotConfig, RobotFilter
+from .validation import get_missing_packages
 
 
-def create_app() -> FastAPI:
+def _default_catalog() -> RobotCatalog:
+    """Locate robots.yaml: env override first, then the installed package."""
+    override = os.environ.get("RDSA_ROBOTS_YAML")
+    if override:
+        return RobotCatalog.from_file(Path(override))
+    from ament_index_python.packages import get_package_share_directory
+
+    share = Path(get_package_share_directory("robot_description_setup_assistant"))
+    return RobotCatalog.from_file(share / "config" / "robots.yaml")
+
+
+def create_app(catalog: RobotCatalog | None = None) -> FastAPI:
     app = FastAPI(title="RDSA Web", version="0.1.0")
+    catalog = catalog or _default_catalog()
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/categories", response_model=list[CategoryInfo])
+    def categories() -> list[CategoryInfo]:
+        return catalog.get_categories()
+
+    @app.get("/api/robots", response_model=list[RobotConfig])
+    def robots() -> list[RobotConfig]:
+        return catalog.get_all_robots()
+
+    @app.post("/api/robots/filter", response_model=list[RobotConfig])
+    def filter_robots(flt: RobotFilter) -> list[RobotConfig]:
+        return catalog.filter_robots(flt)
+
+    @app.get("/api/robots/{robot_id}", response_model=RobotConfig)
+    def robot(robot_id: str) -> RobotConfig:
+        found = catalog.get_robot_by_id(robot_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"unknown robot: {robot_id}")
+        return found
+
+    @app.get("/api/robots/{robot_id}/validate")
+    def validate(robot_id: str) -> dict:
+        found = catalog.get_robot_by_id(robot_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"unknown robot: {robot_id}")
+        missing = get_missing_packages(found)
+        return {"ok": not missing, "missing_packages": missing}
 
     return app
 

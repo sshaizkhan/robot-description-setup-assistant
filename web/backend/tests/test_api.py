@@ -1,10 +1,63 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from rdsa_web.app import create_app
+from rdsa_web.catalog import RobotCatalog
+
+# web/backend/tests/test_api.py -> repo root is 3 levels up.
+ROBOTS_YAML = (
+    Path(__file__).resolve().parents[3]
+    / "robot_description_setup_assistant"
+    / "config"
+    / "robots.yaml"
+)
+
+
+def _client():
+    app = create_app(catalog=RobotCatalog.from_file(ROBOTS_YAML))
+    return TestClient(app)
 
 
 def test_health_returns_ok():
-    client = TestClient(create_app())
+    client = TestClient(create_app(catalog=RobotCatalog.from_file(ROBOTS_YAML)))
     resp = client.get("/api/health")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
+
+
+def test_get_categories():
+    resp = _client().get("/api/categories")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 3
+
+
+def test_get_robots():
+    resp = _client().get("/api/robots")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 20
+
+
+def test_get_robot_by_id():
+    resp = _client().get("/api/robots/ur3")
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] == "UR3"
+
+
+def test_get_robot_by_id_404():
+    resp = _client().get("/api/robots/nope")
+    assert resp.status_code == 404
+
+
+def test_filter_robots_endpoint():
+    resp = _client().post("/api/robots/filter", json={"category": "universal_robots"})
+    assert resp.status_code == 200
+    assert len(resp.json()) == 9
+
+
+def test_validate_endpoint_shape():
+    resp = _client().get("/api/robots/ur3/validate")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert set(body.keys()) == {"ok", "missing_packages"}
+    assert isinstance(body["missing_packages"], list)
