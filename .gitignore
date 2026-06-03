@@ -75,3 +75,7 @@ web/backend/*.egg-info/
 web/frontend/node_modules/
 web/frontend/dist/
 web/frontend/*.tsbuildinfo
+
+# Playwright artifacts
+.playwright-mcp/
+**/.playwright-mcp/
