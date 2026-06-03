@@ -89,3 +89,34 @@ class RobotCatalog:
 
     def get_robots_by_category(self, category: str) -> list[RobotConfig]:
         return [r for r in self._robots.values() if r.category == category]
+
+    def filter_robots(self, flt: RobotFilter) -> list[RobotConfig]:
+        if flt.is_empty():
+            return self.get_all_robots()
+        return [r for r in self._robots.values() if self._matches_filter(r, flt)]
+
+    @staticmethod
+    def _matches_filter(r: RobotConfig, flt: RobotFilter) -> bool:
+        s = r.specifications
+        if flt.category is not None and r.category != flt.category:
+            return False
+        if flt.min_payload is not None and s.payload_kg < flt.min_payload:
+            return False
+        if flt.max_payload is not None and s.payload_kg > flt.max_payload:
+            return False
+        if flt.min_reach is not None and s.reach_mm < flt.min_reach:
+            return False
+        if flt.max_reach is not None and s.reach_mm > flt.max_reach:
+            return False
+        if (
+            flt.degrees_of_freedom is not None
+            and s.degrees_of_freedom != flt.degrees_of_freedom
+        ):
+            return False
+        if flt.collaborative_only is True and not s.collaborative:
+            return False
+        if any(tag not in r.tags for tag in flt.required_tags):
+            return False
+        if flt.search_text and not RobotCatalog._matches_search(r, flt.search_text):
+            return False
+        return True
