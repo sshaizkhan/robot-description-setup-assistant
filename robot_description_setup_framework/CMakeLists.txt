@@ -64,6 +64,26 @@ ament_target_dependencies(${PROJECT_NAME}
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  # MoveIt-agnostic unit tests for the framework utility helpers. utilities.cpp
+  # is compiled directly into the test executable so the test never links the
+  # framework library (which is what carries the MoveIt dependency). Only the
+  # helpers' real deps (ament_index_cpp, yaml-cpp, tinyxml2) are linked.
+  find_package(ament_cmake_gtest REQUIRED)
+  find_package(yaml-cpp REQUIRED)
+  find_package(tinyxml2_vendor REQUIRED)
+  find_package(TinyXML2 REQUIRED)
+
+  ament_add_gtest(test_utilities
+    test/test_utilities.cpp
+    src/utilities.cpp
+  )
+  if(TARGET test_utilities)
+    target_include_directories(test_utilities PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    ament_target_dependencies(test_utilities ament_index_cpp)
+    target_link_libraries(test_utilities yaml-cpp tinyxml2::tinyxml2)
+  endif()
 endif()
 
 install(DIRECTORY include/

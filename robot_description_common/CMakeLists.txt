@@ -18,6 +18,16 @@ find_package(ament_cmake REQUIRED)
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  # robot_description_common ships only CMake macros (no C++ runtime code), so
+  # the test verifies the version-parsing contract that every dependent package
+  # relies on. It has no ROS/MoveIt dependency.
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_version_contract test/test_version_contract.cpp)
+  if(TARGET test_version_contract)
+    target_compile_definitions(test_version_contract PRIVATE
+      PACKAGE_XML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/package.xml")
+  endif()
 endif()
 
 ament_package(

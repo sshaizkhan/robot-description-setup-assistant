@@ -96,6 +96,73 @@ if(BUILD_TESTING)
   install(TARGETS test_advanced_features
     DESTINATION lib/test_advanced_features
 )
+
+  # ---------------------------------------------------------------------------
+  # MoveIt-agnostic unit tests.
+  #
+  # Each gtest compiles only the specific source under test (plus its minimal,
+  # non-MoveIt dependencies) directly into the test executable. The tests never
+  # link the package library, so they pull no MoveIt and remain valid if MoveIt
+  # is dropped. AUTOMOC is enabled only for these test targets (the library
+  # above uses explicit qt5_wrap_cpp) to moc the QObject headers without
+  # colliding with the library's generated moc files.
+  # ---------------------------------------------------------------------------
+  find_package(ament_cmake_gtest REQUIRED)
+  find_package(yaml-cpp REQUIRED)
+  find_package(tinyxml2_vendor REQUIRED)
+  find_package(TinyXML2 REQUIRED)
+
+  # 1) Pure value-struct logic (header only, no source compiled).
+  ament_add_gtest(test_config_structs test/test_config_structs.cpp)
+  if(TARGET test_config_structs)
+    target_include_directories(test_config_structs PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    ament_target_dependencies(test_config_structs ament_index_cpp rclcpp Qt5Core yaml-cpp)
+  endif()
+
+  # 2) RobotConfigManager: YAML load / merge / query / filter / search.
+  # The QObject meta-object is generated with an explicitly-named moc output
+  # (test_*_moc.cpp) so it never collides with the library's own moc files.
+  # yaml-cpp / tinyxml2 are linked explicitly because ament_target_dependencies
+  # only puts their headers on the include path, not their libraries.
+  ament_add_gtest(test_config_manager
+    test/test_config_manager.cpp
+    src/robot_config_manager.cpp
+  )
+  if(TARGET test_config_manager)
+    target_include_directories(test_config_manager PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/include
+      ${robot_description_setup_framework_INCLUDE_DIRS})
+    qt5_generate_moc(
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/robot_description_core_plugins/robot_config_manager.hpp
+      ${CMAKE_CURRENT_BINARY_DIR}/test_config_manager_moc.cpp
+      TARGET test_config_manager)
+    target_sources(test_config_manager PRIVATE
+      ${CMAKE_CURRENT_BINARY_DIR}/test_config_manager_moc.cpp)
+    ament_target_dependencies(test_config_manager ament_index_cpp rclcpp Qt5Core)
+    # utilities.hpp (included transitively) pulls <tinyxml2.h> onto the path.
+    target_link_libraries(test_config_manager yaml-cpp tinyxml2::tinyxml2)
+  endif()
+
+  # 3) FilterWidget control-to-RobotFilter mapping (headless / offscreen Qt).
+  ament_add_gtest(test_filter_widget
+    test/test_filter_widget.cpp
+    src/filter_widget.cpp
+    ENV QT_QPA_PLATFORM=offscreen
+  )
+  if(TARGET test_filter_widget)
+    target_include_directories(test_filter_widget PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    qt5_generate_moc(
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/robot_description_core_plugins/filter_widget.hpp
+      ${CMAKE_CURRENT_BINARY_DIR}/test_filter_widget_moc.cpp
+      TARGET test_filter_widget)
+    target_sources(test_filter_widget PRIVATE
+      ${CMAKE_CURRENT_BINARY_DIR}/test_filter_widget_moc.cpp)
+    ament_target_dependencies(test_filter_widget
+      ament_index_cpp rclcpp Qt5Core Qt5Widgets)
+    target_link_libraries(test_filter_widget yaml-cpp)
+  endif()
 endif()
 
 install(FILES robot_description_setup_framework_plugins.xml
