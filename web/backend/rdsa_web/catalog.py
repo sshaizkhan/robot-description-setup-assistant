@@ -120,3 +120,14 @@ class RobotCatalog:
         if flt.search_text and not RobotCatalog._matches_search(r, flt.search_text):
             return False
         return True
+
+    def search_robots(self, term: str) -> list[RobotConfig]:
+        if not term:
+            return self.get_all_robots()
+        return [r for r in self._robots.values() if self._matches_search(r, term)]
+
+    @staticmethod
+    def _matches_search(r: RobotConfig, term: str) -> bool:
+        needle = term.lower()
+        haystacks = [r.display_name, r.description, r.category, *r.tags]
+        return any(needle in h.lower() for h in haystacks)
