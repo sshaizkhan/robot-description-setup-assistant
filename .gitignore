@@ -72,3 +72,6 @@ build.sh
 web/backend/.venv/
 web/backend/**/__pycache__/
 web/backend/*.egg-info/
+web/frontend/node_modules/
+web/frontend/dist/
+web/frontend/*.tsbuildinfo
