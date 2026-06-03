@@ -83,6 +83,20 @@ def create_app(catalog: RobotCatalog | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="mesh not found")
         return FileResponse(path)
 
+    @app.get("/api/robots/{robot_id}/image")
+    def robot_image(robot_id: str) -> FileResponse:
+        found = catalog.get_robot_by_id(robot_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"unknown robot: {robot_id}")
+        path = (
+            resolve_mesh_path("robot_description_setup_assistant", found.image_path)
+            if found.image_path
+            else None
+        )
+        if path is None:
+            raise HTTPException(status_code=404, detail="image not found")
+        return FileResponse(path)
+
     return app
 
 

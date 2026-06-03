@@ -81,3 +81,17 @@ def test_urdf_endpoint_404_for_unknown_robot():
 def test_mesh_endpoint_404_for_unknown_package():
     resp = _client().get("/meshes/definitely_missing_pkg/meshes/x.stl")
     assert resp.status_code == 404
+
+
+def test_image_endpoint_404_for_unknown_robot():
+    resp = _client().get("/api/robots/nope/image")
+    assert resp.status_code == 404
+
+
+def test_image_endpoint_404_when_no_image_path(monkeypatch):
+    # A robot whose image cannot be resolved yields 404, not a 500.
+    import rdsa_web.app as appmod
+
+    monkeypatch.setattr(appmod, "resolve_mesh_path", lambda pkg, rel: None)
+    resp = _client().get("/api/robots/ur3/image")
+    assert resp.status_code == 404
