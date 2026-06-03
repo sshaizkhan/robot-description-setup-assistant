@@ -5,9 +5,12 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 
 from .catalog import RobotCatalog
+from .meshes import resolve_mesh_path
 from .models import CategoryInfo, RobotConfig, RobotFilter
+from .urdf import UrdfError, resolve_urdf
 from .validation import get_missing_packages
 
 
@@ -56,6 +59,29 @@ def create_app(catalog: RobotCatalog | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=f"unknown robot: {robot_id}")
         missing = get_missing_packages(found)
         return {"ok": not missing, "missing_packages": missing}
+
+    @app.get("/api/robots/{robot_id}/urdf")
+    def robot_urdf(robot_id: str) -> dict:
+        found = catalog.get_robot_by_id(robot_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"unknown robot: {robot_id}")
+        missing = get_missing_packages(found)
+        try:
+            xml = resolve_urdf(found)
+        except UrdfError:
+            xml = ""
+        return {
+            "urdf_xml": xml,
+            "mesh_base": "/meshes",
+            "missing_packages": missing,
+        }
+
+    @app.get("/meshes/{pkg}/{rel:path}")
+    def mesh(pkg: str, rel: str) -> FileResponse:
+        path = resolve_mesh_path(pkg, rel)
+        if path is None:
+            raise HTTPException(status_code=404, detail="mesh not found")
+        return FileResponse(path)
 
     return app
 

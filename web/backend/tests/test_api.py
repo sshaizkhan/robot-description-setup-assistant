@@ -61,3 +61,23 @@ def test_validate_endpoint_shape():
     body = resp.json()
     assert set(body.keys()) == {"ok", "missing_packages"}
     assert isinstance(body["missing_packages"], list)
+
+
+def test_urdf_endpoint_shape():
+    resp = _client().get("/api/robots/ur3/urdf")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert set(body.keys()) == {"urdf_xml", "mesh_base", "missing_packages"}
+    assert body["mesh_base"] == "/meshes"
+    assert isinstance(body["urdf_xml"], str)
+    assert isinstance(body["missing_packages"], list)
+
+
+def test_urdf_endpoint_404_for_unknown_robot():
+    resp = _client().get("/api/robots/nope/urdf")
+    assert resp.status_code == 404
+
+
+def test_mesh_endpoint_404_for_unknown_package():
+    resp = _client().get("/meshes/definitely_missing_pkg/meshes/x.stl")
+    assert resp.status_code == 404
