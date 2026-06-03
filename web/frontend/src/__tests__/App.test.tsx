@@ -1,12 +1,25 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { fetchRobots, fetchUrdf } from "../api";
+import {
+  fetchCategories,
+  fetchRobots,
+  fetchUrdf,
+  fetchValidation,
+  filterRobots,
+} from "../api";
 import { App } from "../App";
 
-vi.mock("../api", () => ({
-  fetchRobots: vi.fn(),
-  fetchUrdf: vi.fn(),
-}));
+vi.mock("../api", async (orig) => {
+  const actual = await orig<typeof import("../api")>();
+  return {
+    ...actual,
+    fetchRobots: vi.fn(),
+    fetchCategories: vi.fn(),
+    filterRobots: vi.fn(),
+    fetchUrdf: vi.fn(),
+    fetchValidation: vi.fn(),
+  };
+});
 
 // Viewer3D pulls in three.js/WebGL which jsdom cannot run; stub it.
 vi.mock("../Viewer3D", () => ({
@@ -15,28 +28,34 @@ vi.mock("../Viewer3D", () => ({
   ),
 }));
 
+const robots = [
+  { id: "ur3", display_name: "UR3", category: "universal_robots" },
+  { id: "ur5", display_name: "UR5", category: "universal_robots" },
+];
+
 describe("App", () => {
-  it("renders the robot list from the API", async () => {
-    vi.mocked(fetchRobots).mockResolvedValue([
-      { id: "ur3", display_name: "UR3", category: "universal_robots" },
-      { id: "ur5", display_name: "UR5", category: "universal_robots" },
+  it("renders the catalog on load", async () => {
+    vi.mocked(fetchRobots).mockResolvedValue(robots);
+    vi.mocked(fetchCategories).mockResolvedValue([
+      { id: "universal_robots", display_name: "Universal Robots" },
     ]);
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getByText("UR3")).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
     expect(screen.getByText("2 robots")).toBeInTheDocument();
   });
 
-  it("loads the viewer when a robot is selected", async () => {
-    vi.mocked(fetchRobots).mockResolvedValue([
-      { id: "ur3", display_name: "UR3", category: "universal_robots" },
-    ]);
+  it("loads viewer, detail, and validation when a robot is selected", async () => {
+    vi.mocked(fetchRobots).mockResolvedValue(robots);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
     vi.mocked(fetchUrdf).mockResolvedValue({
       urdf_xml: "<robot/>",
       mesh_base: "/meshes",
+      missing_packages: [],
+    });
+    vi.mocked(fetchValidation).mockResolvedValue({
+      ok: true,
       missing_packages: [],
     });
 
@@ -45,9 +64,26 @@ describe("App", () => {
 
     fireEvent.click(screen.getByText("UR3"));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("viewer")).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByTestId("viewer")).toBeInTheDocument());
     expect(fetchUrdf).toHaveBeenCalledWith("ur3");
+    expect(fetchValidation).toHaveBeenCalledWith("ur3");
+  });
+
+  it("re-queries the catalog when a filter changes", async () => {
+    vi.mocked(fetchRobots).mockResolvedValue(robots);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+    vi.mocked(filterRobots).mockResolvedValue([robots[0]]);
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("UR5")).toBeInTheDocument());
+
+    fireEvent.change(screen.getByPlaceholderText("Search robots..."), {
+      target: { value: "ur3" },
+    });
+
+    await waitFor(() =>
+      expect(filterRobots).toHaveBeenCalledWith({ search_text: "ur3" }),
+    );
+    await waitFor(() => expect(screen.queryByText("UR5")).not.toBeInTheDocument());
   });
 });

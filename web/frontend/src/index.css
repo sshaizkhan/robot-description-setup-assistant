@@ -1,0 +1,39 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: #1e1e1e; }
+
+.app-header { padding: 8px 16px; border-bottom: 1px solid #ddd; }
+.app-header h1 { font-size: 18px; margin: 0; }
+
+.app-body { display: flex; gap: 12px; padding: 12px; align-items: flex-start; }
+
+.filter-panel { flex: 0 0 220px; display: flex; flex-direction: column; gap: 8px; }
+.filter-panel h2 { font-size: 14px; margin: 0 0 4px; }
+.filter-panel label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+.filter-panel input[type="checkbox"] { width: auto; }
+
+.app-main { flex: 1 1 auto; min-width: 0; }
+.robot-count { font-size: 13px; color: #555; margin: 0 0 8px; }
+.empty-state { color: #888; }
+
+.robot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+.robot-card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px; border: 2px solid #ddd; border-radius: 8px;
+  background: #fff; cursor: pointer; text-align: center;
+}
+.robot-card:hover { border-color: #4caf50; }
+.robot-card.selected { border-color: #2196f3; background: #e3f2fd; }
+.robot-card-img { width: 120px; height: 120px; object-fit: contain; }
+.robot-card-name { font-weight: 600; font-size: 14px; }
+.robot-card-specs { font-size: 11px; color: #666; }
+
+.detail-panel { flex: 0 0 240px; }
+.detail-panel h2 { font-size: 16px; margin: 0 0 6px; }
+.spec-table { width: 100%; font-size: 12px; border-collapse: collapse; }
+.spec-table td { padding: 2px 4px; border-bottom: 1px solid #eee; }
+.missing-packages { margin-top: 10px; color: #b71c1c; font-size: 12px; }
+.placeholder { color: #888; }
