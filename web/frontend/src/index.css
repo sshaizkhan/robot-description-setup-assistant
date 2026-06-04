@@ -175,6 +175,7 @@ button { font-family: inherit; }
   background: #000;
   box-shadow: 0 16px 30px -16px rgba(27, 26, 23, 0.45);
 }
+[data-theme="dark"] .start-screen button:hover { background: #fff; }
 .start-screen button:active { transform: translateY(0); }
 
 /* ============================================================================
@@ -697,6 +698,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .download-pkg::before { content: "↓"; }
 .download-pkg:hover { transform: translateY(-1px); background: #000; }
+[data-theme="dark"] .download-pkg:hover { background: #fff; }
 .detail-panel p:has(.download-pkg) { margin: 0 0 20px; }
 
 .spec-table {
