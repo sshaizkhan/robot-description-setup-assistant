@@ -24,20 +24,20 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
     const height = mount.clientHeight || 400;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0e14);
-    scene.fog = new THREE.Fog(0x0b0e14, 6, 14);
+    scene.background = new THREE.Color(0xeeece7);
+    scene.fog = new THREE.Fog(0xeeece7, 7, 16);
 
-    scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x1a130a, 0.9));
-    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xcfcabf, 1.05));
+    const key = new THREE.DirectionalLight(0xffffff, 1.15);
     key.position.set(2.5, 3.5, 2);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xffb070, 0.45);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.4);
     fill.position.set(-2.5, 1.5, -1.5);
     scene.add(fill);
 
-    const grid = new THREE.GridHelper(6, 24, 0x33405a, 0x141a24);
+    const grid = new THREE.GridHelper(6, 24, 0xc7c2b8, 0xdedacf);
     (grid.material as THREE.Material).transparent = true;
-    (grid.material as THREE.Material).opacity = 0.6;
+    (grid.material as THREE.Material).opacity = 0.8;
     scene.add(grid);
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.01, 100);
