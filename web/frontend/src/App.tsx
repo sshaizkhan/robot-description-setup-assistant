@@ -34,10 +34,11 @@ function initialTheme(): Theme {
 }
 
 function introPending(): boolean {
+  // Plays on every load. The flag only lets tests opt out.
   try {
-    return sessionStorage.getItem("rdsa-intro") !== "done";
+    return sessionStorage.getItem("rdsa-skip-intro") !== "1";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -100,18 +101,7 @@ export function App() {
   const selectedRobot = robots.find((r) => r.id === selectedId) ?? null;
 
   if (showIntro) {
-    return (
-      <Intro
-        onDone={() => {
-          try {
-            sessionStorage.setItem("rdsa-intro", "done");
-          } catch {
-            /* ignore */
-          }
-          setShowIntro(false);
-        }}
-      />
-    );
+    return <Intro onDone={() => setShowIntro(false)} />;
   }
 
   if (error) return <p role="alert">{error}</p>;

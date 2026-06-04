@@ -41,9 +41,9 @@ function enterCatalog() {
   fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));
 }
 
-// Skip the once-per-session intro animation in these tests.
+// Skip the intro animation in these tests.
 beforeEach(() => {
-  sessionStorage.setItem("rdsa-intro", "done");
+  sessionStorage.setItem("rdsa-skip-intro", "1");
 });
 
 describe("App", () => {
