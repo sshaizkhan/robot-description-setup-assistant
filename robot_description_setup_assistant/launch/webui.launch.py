@@ -23,7 +23,14 @@ def generate_launch_description():
                 "--host", host,
                 "--port", port,
             ],
-            additional_env={"RDSA_ROBOTS_YAML": robots_yaml},
+            additional_env={
+                "RDSA_ROBOTS_YAML": robots_yaml,
+                **(
+                    {"RDSA_FRONTEND_DIST": os.environ["RDSA_FRONTEND_DIST"]}
+                    if os.environ.get("RDSA_FRONTEND_DIST")
+                    else {}
+                ),
+            },
             output="screen",
         ),
     ])
