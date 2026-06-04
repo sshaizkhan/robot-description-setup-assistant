@@ -14,6 +14,7 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const robotRef = useRef<URDFRobot | null>(null);
   const [joints, setJoints] = useState<string[]>([]);
+  const [values, setValues] = useState<Record<string, number>>({});
   const [showCollision, setShowCollision] = useState(false);
 
   useEffect(() => {
@@ -65,11 +66,11 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
     robot.rotation.x = -Math.PI / 2;
     scene.add(robot);
     robotRef.current = robot;
-    setJoints(
-      Object.entries(robot.joints)
-        .filter(([, j]) => j.jointType !== "fixed")
-        .map(([name]) => name),
-    );
+    const movable = Object.entries(robot.joints)
+      .filter(([, j]) => j.jointType !== "fixed")
+      .map(([name]) => name);
+    setJoints(movable);
+    setValues(Object.fromEntries(movable.map((n) => [n, 0])));
 
     let raf = 0;
     const animate = () => {
@@ -110,21 +111,43 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
   }, [liveJoints]);
 
   const setJoint = (name: string, value: number) => {
+    setValues((v) => ({ ...v, [name]: value }));
     robotRef.current?.setJointValue(name, value);
+  };
+
+  const randomizePose = () => {
+    const next: Record<string, number> = {};
+    for (const name of joints) {
+      const value = (Math.random() * 2 - 1) * Math.PI;
+      next[name] = value;
+      robotRef.current?.setJointValue(name, value);
+    }
+    setValues(next);
   };
 
   return (
     <div className="viewer3d">
       <div ref={mountRef} className="viewer-canvas" />
       <div className="viewer-controls">
-        <label className="viewer-toggle">
-          <input
-            type="checkbox"
-            checked={showCollision}
-            onChange={(e) => setShowCollision(e.target.checked)}
-          />
-          <span>Show collision</span>
-        </label>
+        <div className="viewer-actions">
+          <label className="viewer-toggle">
+            <input
+              type="checkbox"
+              checked={showCollision}
+              onChange={(e) => setShowCollision(e.target.checked)}
+            />
+            <span>Show collision</span>
+          </label>
+          {!liveJoints && joints.length > 0 && (
+            <button
+              type="button"
+              className="randomize-btn"
+              onClick={randomizePose}
+            >
+              ⟲ Randomize pose
+            </button>
+          )}
+        </div>
         {liveJoints ? (
           <p className="live-note">Live ROS joint states</p>
         ) : (
@@ -137,7 +160,7 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
                   min={-Math.PI}
                   max={Math.PI}
                   step={0.01}
-                  defaultValue={0}
+                  value={values[name] ?? 0}
                   onChange={(e) => setJoint(name, Number(e.target.value))}
                 />
               </label>

@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { DetailPanel } from "./DetailPanel";
 import { FilterPanel } from "./FilterPanel";
+import { Modal } from "./Modal";
 import { connectJointStates } from "./jointSocket";
 import { RobotGrid } from "./RobotGrid";
 import { StartScreen } from "./StartScreen";
@@ -42,6 +43,7 @@ export function App() {
   const [liveJoints, setLiveJoints] = useState<Record<string, number> | null>(null);
   const [started, setStarted] = useState(false);
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [viewerOpen, setViewerOpen] = useState(false);
 
   useEffect(() => {
     fetchRobots().then(setRobots).catch((e) => setError(String(e)));
@@ -80,6 +82,7 @@ export function App() {
     setSelectedId(id);
     setUrdf(null);
     setValidation(null);
+    setViewerOpen(true);
     fetchUrdf(id).then(setUrdf).catch((e) => setError(String(e)));
     fetchValidation(id).then(setValidation).catch((e) => setError(String(e)));
   };
@@ -122,16 +125,19 @@ export function App() {
             selectedId={selectedId}
             onSelect={onSelect}
           />
-          {selectedId && urdf && (
-            <Viewer3D
-              urdfXml={urdf.urdf_xml}
-              meshBase={urdf.mesh_base}
-              liveJoints={live ? liveJoints : null}
-            />
-          )}
         </main>
         <DetailPanel robot={selectedRobot} validation={validation} />
       </div>
+
+      {viewerOpen && selectedId && urdf && (
+        <Modal onClose={() => setViewerOpen(false)} title={selectedRobot?.display_name}>
+          <Viewer3D
+            urdfXml={urdf.urdf_xml}
+            meshBase={urdf.mesh_base}
+            liveJoints={live ? liveJoints : null}
+          />
+        </Modal>
+      )}
     </div>
   );
 }

@@ -79,6 +79,26 @@ describe("App", () => {
     expect(fetchValidation).toHaveBeenCalledWith("ur3");
   });
 
+  it("closes the viewer modal via the close button", async () => {
+    vi.mocked(fetchRobots).mockResolvedValue(robots);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+    vi.mocked(fetchUrdf).mockResolvedValue({
+      urdf_xml: "<robot/>",
+      mesh_base: "/meshes",
+      missing_packages: [],
+    });
+    vi.mocked(fetchValidation).mockResolvedValue({ ok: true, missing_packages: [] });
+
+    render(<App />);
+    enterCatalog();
+    await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("UR3"));
+    await waitFor(() => expect(screen.getByTestId("viewer")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: /close viewer/i }));
+    expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
+  });
+
   it("re-queries the catalog when a filter changes", async () => {
     vi.mocked(fetchRobots).mockResolvedValue(robots);
     vi.mocked(fetchCategories).mockResolvedValue([]);
