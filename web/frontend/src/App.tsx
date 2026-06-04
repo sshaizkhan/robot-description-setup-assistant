@@ -15,6 +15,7 @@ import { DetailPanel } from "./DetailPanel";
 import { FilterPanel } from "./FilterPanel";
 import { connectJointStates } from "./jointSocket";
 import { RobotGrid } from "./RobotGrid";
+import { StartScreen } from "./StartScreen";
 import { Viewer3D } from "./Viewer3D";
 
 function isEmptyFilter(f: RobotFilter): boolean {
@@ -30,6 +31,7 @@ export function App() {
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [live, setLive] = useState(false);
   const [liveJoints, setLiveJoints] = useState<Record<string, number> | null>(null);
+  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     fetchRobots().then(setRobots).catch((e) => setError(String(e)));
@@ -63,6 +65,10 @@ export function App() {
   const selectedRobot = robots.find((r) => r.id === selectedId) ?? null;
 
   if (error) return <p role="alert">{error}</p>;
+
+  if (!started) {
+    return <StartScreen onBegin={() => setStarted(true)} />;
+  }
 
   return (
     <div className="app">

@@ -37,6 +37,10 @@ const robots = [
   { id: "ur5", display_name: "UR5", category: "universal_robots" },
 ];
 
+function enterCatalog() {
+  fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));
+}
+
 describe("App", () => {
   it("renders the catalog on load", async () => {
     vi.mocked(fetchRobots).mockResolvedValue(robots);
@@ -45,6 +49,7 @@ describe("App", () => {
     ]);
 
     render(<App />);
+    enterCatalog();
 
     await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
     expect(screen.getByText("2 robots")).toBeInTheDocument();
@@ -64,6 +69,7 @@ describe("App", () => {
     });
 
     render(<App />);
+    enterCatalog();
     await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
 
     fireEvent.click(screen.getByText("UR3"));
@@ -79,6 +85,7 @@ describe("App", () => {
     vi.mocked(filterRobots).mockResolvedValue([robots[0]]);
 
     render(<App />);
+    enterCatalog();
     await waitFor(() => expect(screen.getByText("UR5")).toBeInTheDocument());
 
     fireEvent.change(screen.getByPlaceholderText("Search robots..."), {
@@ -103,6 +110,7 @@ describe("App", () => {
     vi.mocked(fetchValidation).mockResolvedValue({ ok: true, missing_packages: [] });
 
     render(<App />);
+    enterCatalog();
     await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
     fireEvent.click(screen.getByText("UR3"));
     await waitFor(() => expect(screen.getByTestId("viewer")).toBeInTheDocument());
