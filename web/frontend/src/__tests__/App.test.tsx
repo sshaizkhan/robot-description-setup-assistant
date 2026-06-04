@@ -118,4 +118,19 @@ describe("App", () => {
     fireEvent.click(screen.getByLabelText("Live (ROS)"));
     expect(connectJointStates).toHaveBeenCalled();
   });
+
+  it("toggles dark mode on the document", async () => {
+    vi.mocked(fetchRobots).mockResolvedValue(robots);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+
+    render(<App />);
+    enterCatalog();
+    await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: /toggle dark mode/i }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    fireEvent.click(screen.getByRole("button", { name: /toggle dark mode/i }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
 });
