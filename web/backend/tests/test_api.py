@@ -95,3 +95,25 @@ def test_image_endpoint_404_when_no_image_path(monkeypatch):
     monkeypatch.setattr(appmod, "resolve_mesh_path", lambda pkg, rel: None)
     resp = _client().get("/api/robots/ur3/image")
     assert resp.status_code == 404
+
+
+def test_ws_joint_states_streams_relay_snapshot():
+    from rdsa_web.app import create_app
+    from rdsa_web.catalog import RobotCatalog
+
+    class FakeRelay:
+        started = False
+
+        def start(self):
+            self.started = True
+
+        def latest(self):
+            return {"shoulder_pan_joint": 0.5}
+
+    relay = FakeRelay()
+    app = create_app(catalog=RobotCatalog.from_file(ROBOTS_YAML), relay=relay)
+    client = TestClient(app)
+    with client.websocket_connect("/ws/joint_states") as ws:
+        msg = ws.receive_json()
+    assert relay.started is True
+    assert msg["joints"] == {"shoulder_pan_joint": 0.5}

@@ -1,15 +1,17 @@
 """FastAPI application factory and routes."""
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
 from .catalog import RobotCatalog
 from .meshes import resolve_mesh_path
 from .models import CategoryInfo, RobotConfig, RobotFilter
+from .ros_bridge import JointStateRelay
 from .urdf import UrdfError, resolve_urdf
 from .validation import get_missing_packages
 
@@ -25,9 +27,10 @@ def _default_catalog() -> RobotCatalog:
     return RobotCatalog.from_file(share / "config" / "robots.yaml")
 
 
-def create_app(catalog: RobotCatalog | None = None) -> FastAPI:
+def create_app(catalog: RobotCatalog | None = None, relay=None) -> FastAPI:
     app = FastAPI(title="RDSA Web", version="0.1.0")
     catalog = catalog or _default_catalog()
+    relay = relay if relay is not None else JointStateRelay()
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -96,6 +99,20 @@ def create_app(catalog: RobotCatalog | None = None) -> FastAPI:
         if path is None:
             raise HTTPException(status_code=404, detail="image not found")
         return FileResponse(path)
+
+    @app.websocket("/ws/joint_states")
+    async def ws_joint_states(ws: WebSocket) -> None:
+        await ws.accept()
+        try:
+            relay.start()
+        except Exception as exc:  # ROS unavailable: keep socket alive, no joints
+            await ws.send_json({"joints": {}, "error": str(exc)})
+        try:
+            while True:
+                await ws.send_json({"joints": relay.latest()})
+                await asyncio.sleep(0.1)
+        except WebSocketDisconnect:
+            return
 
     return app
 
