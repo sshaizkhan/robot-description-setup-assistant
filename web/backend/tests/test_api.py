@@ -117,3 +117,41 @@ def test_ws_joint_states_streams_relay_snapshot():
         msg = ws.receive_json()
     assert relay.started is True
     assert msg["joints"] == {"shoulder_pan_joint": 0.5}
+
+
+def test_serves_spa_when_dist_exists(tmp_path):
+    from rdsa_web.app import create_app
+    from rdsa_web.catalog import RobotCatalog
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>spa</title>")
+
+    app = create_app(
+        catalog=RobotCatalog.from_file(ROBOTS_YAML), frontend_dist=str(dist)
+    )
+    client = TestClient(app)
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "spa" in resp.text
+
+
+def test_api_still_wins_over_spa_mount(tmp_path):
+    from rdsa_web.app import create_app
+    from rdsa_web.catalog import RobotCatalog
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("spa")
+
+    app = create_app(
+        catalog=RobotCatalog.from_file(ROBOTS_YAML), frontend_dist=str(dist)
+    )
+    client = TestClient(app)
+    assert len(client.get("/api/robots").json()) == 20
+
+
+def test_no_spa_mount_without_dist():
+    # The default app (no dist) returns 404 at / — API-only mode is intact.
+    resp = _client().get("/")
+    assert resp.status_code == 404

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from .catalog import RobotCatalog
 from .meshes import resolve_mesh_path
@@ -27,10 +28,11 @@ def _default_catalog() -> RobotCatalog:
     return RobotCatalog.from_file(share / "config" / "robots.yaml")
 
 
-def create_app(catalog: RobotCatalog | None = None, relay=None) -> FastAPI:
+def create_app(catalog: RobotCatalog | None = None, relay=None, frontend_dist=None) -> FastAPI:
     app = FastAPI(title="RDSA Web", version="0.1.0")
     catalog = catalog or _default_catalog()
     relay = relay if relay is not None else JointStateRelay()
+    frontend_dist = frontend_dist or os.environ.get("RDSA_FRONTEND_DIST")
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -113,6 +115,9 @@ def create_app(catalog: RobotCatalog | None = None, relay=None) -> FastAPI:
                 await asyncio.sleep(0.1)
         except WebSocketDisconnect:
             return
+
+    if frontend_dist and Path(frontend_dist).is_dir():
+        app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="spa")
 
     return app
 
