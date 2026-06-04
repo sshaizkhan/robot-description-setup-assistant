@@ -20,9 +20,8 @@ describe("FilterPanel", () => {
   it("emits a category filter when a category is picked", () => {
     const onChange = vi.fn();
     render(<FilterPanel categories={categories} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText("Category"), {
-      target: { value: "kuka" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /category/i }));
+    fireEvent.click(screen.getByText("KUKA Robots"));
     expect(onChange).toHaveBeenLastCalledWith({ category: "kuka" });
   });
 

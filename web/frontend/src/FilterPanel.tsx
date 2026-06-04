@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CategoryInfo, RobotFilter } from "./api";
 import { buildRobotFilter, EMPTY_FORM, type FilterForm } from "./robotFilter";
+import { Select } from "./Select";
 
 interface FilterPanelProps {
   categories: CategoryInfo[];
@@ -30,20 +31,15 @@ export function FilterPanel({ categories, onChange }: FilterPanelProps) {
         value={form.searchText}
         onChange={(e) => update({ searchText: e.target.value })}
       />
-      <label>
-        Category
-        <select
-          value={form.category}
-          onChange={(e) => update({ category: e.target.value })}
-        >
-          <option value="">All</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.display_name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label="Category"
+        value={form.category}
+        options={[
+          { value: "", label: "All" },
+          ...categories.map((c) => ({ value: c.id, label: c.display_name })),
+        ]}
+        onChange={(value) => update({ category: value })}
+      />
       <label>
         Min payload (kg)
         <input
