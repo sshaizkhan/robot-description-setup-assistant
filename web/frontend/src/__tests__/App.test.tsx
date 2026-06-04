@@ -28,6 +28,10 @@ vi.mock("../Viewer3D", () => ({
   ),
 }));
 
+vi.mock("../jointSocket", () => ({
+  connectJointStates: vi.fn(() => vi.fn()),
+}));
+
 const robots = [
   { id: "ur3", display_name: "UR3", category: "universal_robots" },
   { id: "ur5", display_name: "UR5", category: "universal_robots" },
@@ -85,5 +89,25 @@ describe("App", () => {
       expect(filterRobots).toHaveBeenCalledWith({ search_text: "ur3" }),
     );
     await waitFor(() => expect(screen.queryByText("UR5")).not.toBeInTheDocument());
+  });
+
+  it("opens a live joint socket when Live is toggled on", async () => {
+    const { connectJointStates } = await import("../jointSocket");
+    vi.mocked(fetchRobots).mockResolvedValue(robots);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+    vi.mocked(fetchUrdf).mockResolvedValue({
+      urdf_xml: "<robot/>",
+      mesh_base: "/meshes",
+      missing_packages: [],
+    });
+    vi.mocked(fetchValidation).mockResolvedValue({ ok: true, missing_packages: [] });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("UR3"));
+    await waitFor(() => expect(screen.getByTestId("viewer")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByLabelText("Live (ROS)"));
+    expect(connectJointStates).toHaveBeenCalled();
   });
 });

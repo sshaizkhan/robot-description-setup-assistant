@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { DetailPanel } from "./DetailPanel";
 import { FilterPanel } from "./FilterPanel";
+import { connectJointStates } from "./jointSocket";
 import { RobotGrid } from "./RobotGrid";
 import { Viewer3D } from "./Viewer3D";
 
@@ -27,11 +28,24 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [urdf, setUrdf] = useState<UrdfResponse | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
+  const [live, setLive] = useState(false);
+  const [liveJoints, setLiveJoints] = useState<Record<string, number> | null>(null);
 
   useEffect(() => {
     fetchRobots().then(setRobots).catch((e) => setError(String(e)));
     fetchCategories().then(setCategories).catch((e) => setError(String(e)));
   }, []);
+
+  useEffect(() => {
+    if (!live || !selectedId) {
+      setLiveJoints(null);
+      return;
+    }
+    const proto = window.location.protocol === "https:" ? "wss" : "ws";
+    const url = `${proto}://${window.location.host}/ws/joint_states`;
+    const close = connectJointStates(url, setLiveJoints);
+    return close;
+  }, [live, selectedId]);
 
   const onFilterChange = (filter: RobotFilter) => {
     const query = isEmptyFilter(filter) ? fetchRobots() : filterRobots(filter);
@@ -54,6 +68,14 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <h1>Robot Description Setup Assistant</h1>
+        <label className="live-toggle">
+          <input
+            type="checkbox"
+            checked={live}
+            onChange={(e) => setLive(e.target.checked)}
+          />
+          Live (ROS)
+        </label>
       </header>
       <div className="app-body">
         <FilterPanel categories={categories} onChange={onFilterChange} />
@@ -64,7 +86,11 @@ export function App() {
             onSelect={onSelect}
           />
           {selectedId && urdf && (
-            <Viewer3D urdfXml={urdf.urdf_xml} meshBase={urdf.mesh_base} />
+            <Viewer3D
+              urdfXml={urdf.urdf_xml}
+              meshBase={urdf.mesh_base}
+              liveJoints={live ? liveJoints : null}
+            />
           )}
         </main>
         <DetailPanel robot={selectedRobot} validation={validation} />

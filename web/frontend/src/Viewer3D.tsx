@@ -7,9 +7,10 @@ import { resolvePackageUrl } from "./meshUrl";
 interface Viewer3DProps {
   urdfXml: string;
   meshBase: string;
+  liveJoints?: Record<string, number> | null;
 }
 
-export function Viewer3D({ urdfXml, meshBase }: Viewer3DProps) {
+export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const robotRef = useRef<URDFRobot | null>(null);
   const [joints, setJoints] = useState<string[]>([]);
@@ -84,6 +85,14 @@ export function Viewer3D({ urdfXml, meshBase }: Viewer3DProps) {
     });
   }, [showCollision, joints]);
 
+  useEffect(() => {
+    const robot = robotRef.current;
+    if (!robot || !liveJoints) return;
+    for (const [name, value] of Object.entries(liveJoints)) {
+      robot.setJointValue(name, value);
+    }
+  }, [liveJoints]);
+
   const setJoint = (name: string, value: number) => {
     robotRef.current?.setJointValue(name, value);
   };
@@ -102,23 +111,27 @@ export function Viewer3D({ urdfXml, meshBase }: Viewer3DProps) {
         />
         Show collision
       </label>
-      <div>
-        {joints.map((name) => (
-          <div key={name}>
-            <label>
-              {name}
-              <input
-                type="range"
-                min={-Math.PI}
-                max={Math.PI}
-                step={0.01}
-                defaultValue={0}
-                onChange={(e) => setJoint(name, Number(e.target.value))}
-              />
-            </label>
-          </div>
-        ))}
-      </div>
+      {liveJoints ? (
+        <p className="live-note">Live ROS joint states</p>
+      ) : (
+        <div>
+          {joints.map((name) => (
+            <div key={name}>
+              <label>
+                {name}
+                <input
+                  type="range"
+                  min={-Math.PI}
+                  max={Math.PI}
+                  step={0.01}
+                  defaultValue={0}
+                  onChange={(e) => setJoint(name, Number(e.target.value))}
+                />
+              </label>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
