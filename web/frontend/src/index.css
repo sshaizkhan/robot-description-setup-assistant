@@ -4,7 +4,7 @@
    borders, near-black ink as the only accent. Generous whitespace.
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
 
 :root {
   --paper: #f4f3ef;       /* app background — warm off-white */
@@ -84,6 +84,44 @@ button { font-family: inherit; }
   background: #d8d4ca; border-radius: 20px; border: 3px solid var(--paper);
 }
 *::-webkit-scrollbar-thumb:hover { background: #c7c2b6; }
+
+/* ============================================================================
+   Intro — boot sequence (once per session)
+   ========================================================================== */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-content: center;
+  padding: 40px;
+  background: var(--paper);
+  color: var(--ink);
+  transition: opacity 0.42s ease;
+}
+.intro-leaving { opacity: 0; }
+.intro-code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(0.78rem, 1.7vw, 1.02rem);
+  line-height: 1.95;
+  margin: 0;
+  letter-spacing: 0;
+}
+.intro-line {
+  display: block;
+  white-space: pre;
+  animation: intro-line-in 0.26s ease both;
+}
+@keyframes intro-line-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+.intro-cursor {
+  display: inline-block;
+  color: var(--ink);
+  animation: intro-blink 1s steps(1) infinite;
+}
+@keyframes intro-blink { 50% { opacity: 0; } }
 
 /* ============================================================================
    Start screen

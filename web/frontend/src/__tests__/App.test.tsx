@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchCategories,
   fetchRobots,
@@ -40,6 +40,11 @@ const robots = [
 function enterCatalog() {
   fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));
 }
+
+// Skip the once-per-session intro animation in these tests.
+beforeEach(() => {
+  sessionStorage.setItem("rdsa-intro", "done");
+});
 
 describe("App", () => {
   it("renders the catalog on load", async () => {

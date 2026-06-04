@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { DetailPanel } from "./DetailPanel";
 import { FilterPanel } from "./FilterPanel";
+import { Intro } from "./Intro";
 import { Modal } from "./Modal";
 import { connectJointStates } from "./jointSocket";
 import { RobotGrid } from "./RobotGrid";
@@ -32,6 +33,14 @@ function initialTheme(): Theme {
   }
 }
 
+function introPending(): boolean {
+  try {
+    return sessionStorage.getItem("rdsa-intro") !== "done";
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [robots, setRobots] = useState<RobotConfig[]>([]);
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
@@ -44,6 +53,7 @@ export function App() {
   const [started, setStarted] = useState(false);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [showIntro, setShowIntro] = useState(introPending);
 
   useEffect(() => {
     fetchRobots().then(setRobots).catch((e) => setError(String(e)));
@@ -88,6 +98,21 @@ export function App() {
   };
 
   const selectedRobot = robots.find((r) => r.id === selectedId) ?? null;
+
+  if (showIntro) {
+    return (
+      <Intro
+        onDone={() => {
+          try {
+            sessionStorage.setItem("rdsa-intro", "done");
+          } catch {
+            /* ignore */
+          }
+          setShowIntro(false);
+        }}
+      />
+    );
+  }
 
   if (error) return <p role="alert">{error}</p>;
 
