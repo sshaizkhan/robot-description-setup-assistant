@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   fetchCategories,
   fetchRobots,
@@ -48,7 +48,9 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [urdf, setUrdf] = useState<UrdfResponse | null>(null);
+  const [urdfError, setUrdfError] = useState<string | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
+  const selectReq = useRef(0);
   const [live, setLive] = useState(false);
   const [liveJoints, setLiveJoints] = useState<Record<string, number> | null>(null);
   const [started, setStarted] = useState(false);
@@ -85,17 +87,35 @@ export function App() {
   }, [live, selectedId]);
 
   const onFilterChange = (filter: RobotFilter) => {
+    setError(null);
     const query = isEmptyFilter(filter) ? fetchRobots() : filterRobots(filter);
     query.then(setRobots).catch((e) => setError(String(e)));
   };
 
   const onSelect = (id: string) => {
+    // Token guards against out-of-order responses applying to the wrong robot.
+    const token = ++selectReq.current;
     setSelectedId(id);
     setUrdf(null);
+    setUrdfError(null);
     setValidation(null);
+    setLiveJoints(null);
     setViewerOpen(true);
-    fetchUrdf(id).then(setUrdf).catch((e) => setError(String(e)));
-    fetchValidation(id).then(setValidation).catch((e) => setError(String(e)));
+    // Per-robot fetch failures are surfaced in the viewer, not fatal to the app.
+    fetchUrdf(id)
+      .then((u) => {
+        if (token === selectReq.current) setUrdf(u);
+      })
+      .catch((e) => {
+        if (token === selectReq.current) setUrdfError(String(e));
+      });
+    fetchValidation(id)
+      .then((v) => {
+        if (token === selectReq.current) setValidation(v);
+      })
+      .catch(() => {
+        /* validation is best-effort; ignore */
+      });
   };
 
   const selectedRobot = robots.find((r) => r.id === selectedId) ?? null;
@@ -144,13 +164,28 @@ export function App() {
         <DetailPanel robot={selectedRobot} validation={validation} />
       </div>
 
-      {viewerOpen && selectedId && urdf && (
-        <Modal onClose={() => setViewerOpen(false)} title={selectedRobot?.display_name}>
-          <Viewer3D
-            urdfXml={urdf.urdf_xml}
-            meshBase={urdf.mesh_base}
-            liveJoints={live ? liveJoints : null}
-          />
+      {viewerOpen && selectedId && (
+        <Modal
+          onClose={() => setViewerOpen(false)}
+          title={selectedRobot?.display_name ?? selectedId}
+        >
+          {urdfError || (urdf && !urdf.urdf_xml) ? (
+            <div className="viewer-error" role="alert">
+              <p>Could not load this robot's 3D model.</p>
+              {urdf?.missing_packages && urdf.missing_packages.length > 0 && (
+                <p>Missing packages: {urdf.missing_packages.join(", ")}</p>
+              )}
+              {urdfError && <p className="viewer-error-detail">{urdfError}</p>}
+            </div>
+          ) : urdf ? (
+            <Viewer3D
+              urdfXml={urdf.urdf_xml}
+              meshBase={urdf.mesh_base}
+              liveJoints={live ? liveJoints : null}
+            />
+          ) : (
+            <p className="viewer-loading">Loading…</p>
+          )}
         </Modal>
       )}
     </div>

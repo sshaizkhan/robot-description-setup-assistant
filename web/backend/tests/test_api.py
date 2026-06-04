@@ -67,7 +67,7 @@ def test_urdf_endpoint_shape():
     resp = _client().get("/api/robots/ur3/urdf")
     assert resp.status_code == 200
     body = resp.json()
-    assert set(body.keys()) == {"urdf_xml", "mesh_base", "missing_packages"}
+    assert set(body.keys()) == {"urdf_xml", "mesh_base", "missing_packages", "error"}
     assert body["mesh_base"] == "/meshes"
     assert isinstance(body["urdf_xml"], str)
     assert isinstance(body["missing_packages"], list)

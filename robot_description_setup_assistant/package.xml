@@ -11,6 +11,13 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <!-- Runtime deps for webui.launch.py / live mode. The FastAPI backend
+       (fastapi, uvicorn) is pip-installed into web/backend/.venv by web/run.sh. -->
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>joint_state_publisher_gui</exec_depend>
+
   <export>
     <build_type>ament_cmake</build_type>
   </export>

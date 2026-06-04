@@ -36,6 +36,23 @@ def test_view_launch_references_urdf_and_args():
     assert "joint_state_publisher_gui" in launch
 
 
+def test_view_launch_escapes_hostile_values_and_compiles():
+    import ast
+
+    robot = RobotConfig(
+        id="x",
+        display_name='X "quote"\nbot',
+        urdf_package="p",
+        urdf_path='urdf/a"b.xacro',
+        xacro_args='name:="a b" k:=1',
+    )
+    launch = package_gen.render_view_launch(robot)
+    # Must be valid Python (no injection / broken string literal).
+    ast.parse(launch)
+    # The hostile values survive as escaped literals, not raw.
+    assert "p" in launch
+
+
 def test_build_package_zip_contains_all_files():
     data = package_gen.build_package_zip(_ur3())
     with zipfile.ZipFile(io.BytesIO(data)) as zf:

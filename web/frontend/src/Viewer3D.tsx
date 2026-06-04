@@ -11,6 +11,26 @@ type AnyObj = THREE.Object3D & {
 
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
+/** Free GPU resources (geometries, materials, textures) under an object. */
+function disposeObject3D(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    mesh.geometry?.dispose?.();
+    const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+    if (!material) return;
+    const mats = Array.isArray(material) ? material : [material];
+    for (const mat of mats) {
+      for (const key of Object.keys(mat)) {
+        const value = (mat as unknown as Record<string, unknown>)[key];
+        if (value && (value as { isTexture?: boolean }).isTexture) {
+          (value as THREE.Texture).dispose();
+        }
+      }
+      mat.dispose();
+    }
+  });
+}
+
 /** Nearest URDFLink ancestor name for an object, or "" if none. */
 function owningLink(obj: THREE.Object3D): string {
   let p: THREE.Object3D | null = obj.parent;
@@ -158,7 +178,12 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
     return () => {
       cancelAnimationFrame(raf);
       controls.dispose();
+      scene.remove(robot);
+      disposeObject3D(robot); // free GPU geometries/materials/textures
+      (grid.geometry as THREE.BufferGeometry).dispose();
+      (grid.material as THREE.Material).dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       mount.removeChild(renderer.domElement);
       robotRef.current = null;
     };
@@ -167,13 +192,21 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
   useEffect(() => {
     const robot = robotRef.current;
     if (!robot) return;
+    // If a robot has no collider geometry, never hide its visuals (otherwise
+    // enabling "Show collision" would make it disappear entirely).
+    let hasCollider = false;
+    robot.traverse((child) => {
+      if ((child as { isURDFCollider?: boolean }).isURDFCollider) {
+        hasCollider = true;
+      }
+    });
     robot.traverse((child) => {
       const c = child as THREE.Object3D & {
         isURDFCollider?: boolean;
         isURDFVisual?: boolean;
       };
       if (c.isURDFCollider) c.visible = showCollision;
-      if (c.isURDFVisual) c.visible = !showCollision;
+      if (c.isURDFVisual) c.visible = hasCollider ? !showCollision : true;
     });
   }, [showCollision, joints]);
 

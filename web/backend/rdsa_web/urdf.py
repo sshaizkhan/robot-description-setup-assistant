@@ -33,7 +33,12 @@ def resolve_urdf(robot: RobotConfig) -> str:
         raise UrdfError(f"xacro file not found: {xacro_file}")
 
     cmd = ["xacro", str(xacro_file), *tokenize_xacro_args(robot.xacro_args)]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise UrdfError(f"xacro timed out for {robot.urdf_package}") from exc
     if proc.returncode != 0:
         raise UrdfError(f"xacro failed: {proc.stderr.strip()}")
     return proc.stdout

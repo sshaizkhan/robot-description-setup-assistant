@@ -72,14 +72,17 @@ def create_app(catalog: RobotCatalog | None = None, relay=None, frontend_dist=No
         if found is None:
             raise HTTPException(status_code=404, detail=f"unknown robot: {robot_id}")
         missing = get_missing_packages(found)
+        xml = ""
+        err = ""
         try:
             xml = resolve_urdf(found)
-        except UrdfError:
-            xml = ""
+        except UrdfError as exc:
+            err = str(exc)
         return {
             "urdf_xml": xml,
             "mesh_base": "/meshes",
             "missing_packages": missing,
+            "error": err,
         }
 
     @app.get("/meshes/{pkg}/{rel:path}")

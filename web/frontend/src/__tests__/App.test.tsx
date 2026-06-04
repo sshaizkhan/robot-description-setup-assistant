@@ -84,6 +84,24 @@ describe("App", () => {
     expect(fetchValidation).toHaveBeenCalledWith("ur3");
   });
 
+  it("shows a viewer error without killing the app when urdf fails", async () => {
+    vi.mocked(fetchRobots).mockResolvedValue(robots);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+    vi.mocked(fetchUrdf).mockRejectedValue(new Error("500"));
+    vi.mocked(fetchValidation).mockResolvedValue({ ok: true, missing_packages: [] });
+
+    render(<App />);
+    enterCatalog();
+    await waitFor(() => expect(screen.getByText("UR3")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("UR3"));
+
+    await waitFor(() =>
+      expect(screen.getByText(/could not load/i)).toBeInTheDocument(),
+    );
+    // The rest of the app is still mounted (not replaced by a fatal error).
+    expect(screen.getByText("2 robots")).toBeInTheDocument();
+  });
+
   it("closes the viewer modal via the close button", async () => {
     vi.mocked(fetchRobots).mockResolvedValue(robots);
     vi.mocked(fetchCategories).mockResolvedValue([]);
