@@ -4,6 +4,81 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import URDFLoader, { type URDFRobot } from "urdf-loader";
 import { resolvePackageUrl } from "./meshUrl";
 
+type AnyObj = THREE.Object3D & {
+  isURDFLink?: boolean;
+  isURDFVisual?: boolean;
+};
+
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/** Nearest URDFLink ancestor name for an object, or "" if none. */
+function owningLink(obj: THREE.Object3D): string {
+  let p: THREE.Object3D | null = obj.parent;
+  while (p && !(p as AnyObj).isURDFLink) p = p.parent;
+  return p ? p.name : "";
+}
+
+/** Group each link's own visual meshes (by owning link name). */
+function collectLinkMeshes(robot: URDFRobot): Map<string, THREE.Object3D[]> {
+  const groups = new Map<string, THREE.Object3D[]>();
+  robot.traverse((o) => {
+    if ((o as AnyObj).isURDFVisual) {
+      const name = owningLink(o);
+      if (!name) return;
+      const arr = groups.get(name) ?? [];
+      arr.push(o);
+      groups.set(name, arr);
+    }
+  });
+  return groups;
+}
+
+/** Pairs of links directly connected by a joint (always "touch"; ignore). */
+function buildAdjacency(robot: URDFRobot): Set<string> {
+  const adj = new Set<string>();
+  const joints = robot.joints as Record<string, THREE.Object3D>;
+  for (const name of Object.keys(joints)) {
+    const joint = joints[name];
+    let parent: THREE.Object3D | null = joint.parent;
+    while (parent && !(parent as AnyObj).isURDFLink) parent = parent.parent;
+    let child: THREE.Object3D | null = null;
+    joint.traverse((o) => {
+      if (!child && o !== joint && (o as AnyObj).isURDFLink) child = o;
+    });
+    if (parent && child) adj.add(pairKey(parent.name, (child as THREE.Object3D).name));
+  }
+  return adj;
+}
+
+/** Count intersecting, non-adjacent link pairs using shrunk world AABBs. */
+function selfCollisionCount(
+  groups: Map<string, THREE.Object3D[]>,
+  adj: Set<string>,
+): number {
+  const names = [...groups.keys()];
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  const boxes = names.map((n) => {
+    const box = new THREE.Box3();
+    for (const mesh of groups.get(n)!) box.expandByObject(mesh);
+    if (!box.isEmpty()) {
+      box.getCenter(center);
+      box.getSize(size).multiplyScalar(0.8); // shrink to offset AABB over-estimate
+      box.setFromCenterAndSize(center, size);
+    }
+    return box;
+  });
+  let count = 0;
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      if (adj.has(pairKey(names[i], names[j]))) continue;
+      if (boxes[i].isEmpty() || boxes[j].isEmpty()) continue;
+      if (boxes[i].intersectsBox(boxes[j])) count++;
+    }
+  }
+  return count;
+}
+
 interface Viewer3DProps {
   urdfXml: string;
   meshBase: string;
@@ -115,14 +190,49 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
     robotRef.current?.setJointValue(name, value);
   };
 
-  const randomizePose = () => {
-    const next: Record<string, number> = {};
-    for (const name of joints) {
-      const value = (Math.random() * 2 - 1) * Math.PI;
-      next[name] = value;
-      robotRef.current?.setJointValue(name, value);
+  const sampleJoint = (robot: URDFRobot, name: string): number => {
+    const joint = (robot.joints as Record<string, { limit?: { lower?: number; upper?: number } }>)[name];
+    const lo = joint?.limit?.lower;
+    const hi = joint?.limit?.upper;
+    if (typeof lo === "number" && typeof hi === "number" && hi > lo) {
+      return lo + Math.random() * (hi - lo);
     }
-    setValues(next);
+    return (Math.random() * 2 - 1) * Math.PI;
+  };
+
+  const applyPose = (robot: URDFRobot, pose: Record<string, number>) => {
+    for (const [name, value] of Object.entries(pose)) {
+      robot.setJointValue(name, value);
+    }
+    robot.updateMatrixWorld(true);
+  };
+
+  // Rejection-sample a random pose with no self-collision (best-effort).
+  const randomizePose = () => {
+    const robot = robotRef.current;
+    if (!robot || joints.length === 0) return;
+
+    const groups = collectLinkMeshes(robot);
+    const adj = buildAdjacency(robot);
+
+    let best: Record<string, number> | null = null;
+    let bestScore = Infinity;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const pose: Record<string, number> = {};
+      for (const name of joints) pose[name] = sampleJoint(robot, name);
+      applyPose(robot, pose);
+      const score = selfCollisionCount(groups, adj);
+      if (score < bestScore) {
+        bestScore = score;
+        best = pose;
+      }
+      if (score === 0) break;
+    }
+
+    if (best) {
+      applyPose(robot, best);
+      setValues(best);
+    }
   };
 
   return (

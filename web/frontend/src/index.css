@@ -298,6 +298,12 @@ button { font-family: inherit; }
 }
 .filter-panel > input[type="text"] { font-size: 0.95rem; padding: 12px 14px; }
 
+/* native option popup — force readable colors in both themes */
+.filter-panel select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+
 /* checkbox rows */
 .filter-panel label:has(input[type="checkbox"]) {
   flex-direction: row;
