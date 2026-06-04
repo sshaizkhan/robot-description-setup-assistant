@@ -35,6 +35,12 @@ describe("DetailPanel", () => {
     expect(screen.getByText(/6/)).toBeInTheDocument();
   });
 
+  it("offers a download link for the bringup package", () => {
+    render(<DetailPanel robot={ur3} validation={null} />);
+    const link = screen.getByRole("link", { name: /download .* package/i });
+    expect(link).toHaveAttribute("href", "/api/robots/ur3/package");
+  });
+
   it("warns about missing packages", () => {
     const validation: ValidationResult = {
       ok: false,

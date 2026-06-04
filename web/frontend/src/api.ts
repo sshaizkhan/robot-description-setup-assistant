@@ -104,3 +104,7 @@ export function fetchUrdf(
 export function imageUrl(robotId: string): string {
   return `/api/robots/${robotId}/image`;
 }
+
+export function packageUrl(robotId: string): string {
+  return `/api/robots/${robotId}/package`;
+}

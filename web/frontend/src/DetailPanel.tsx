@@ -1,4 +1,4 @@
-import type { RobotConfig, ValidationResult } from "./api";
+import { packageUrl, type RobotConfig, type ValidationResult } from "./api";
 
 interface DetailPanelProps {
   robot: RobotConfig | null;
@@ -19,6 +19,11 @@ export function DetailPanel({ robot, validation }: DetailPanelProps) {
     <aside className="detail-panel">
       <h2>{robot.display_name}</h2>
       {robot.description && <p>{robot.description}</p>}
+      <p>
+        <a className="download-pkg" href={packageUrl(robot.id)}>
+          Download bringup package
+        </a>
+      </p>
       {spec && (
         <table className="spec-table">
           <tbody>
