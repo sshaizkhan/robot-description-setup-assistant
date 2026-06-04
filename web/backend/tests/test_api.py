@@ -155,3 +155,19 @@ def test_no_spa_mount_without_dist():
     # The default app (no dist) returns 404 at / — API-only mode is intact.
     resp = _client().get("/")
     assert resp.status_code == 404
+
+
+def test_package_endpoint_returns_zip():
+    import io
+    import zipfile
+
+    resp = _client().get("/api/robots/ur3/package")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+        assert "ur3_bringup/launch/view.launch.py" in zf.namelist()
+
+
+def test_package_endpoint_404_for_unknown_robot():
+    resp = _client().get("/api/robots/nope/package")
+    assert resp.status_code == 404

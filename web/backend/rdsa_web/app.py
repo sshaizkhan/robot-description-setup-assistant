@@ -5,13 +5,14 @@ import asyncio
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .catalog import RobotCatalog
 from .meshes import resolve_mesh_path
 from .models import CategoryInfo, RobotConfig, RobotFilter
+from .package_gen import build_package_zip, package_name
 from .ros_bridge import JointStateRelay
 from .urdf import UrdfError, resolve_urdf
 from .validation import get_missing_packages
@@ -101,6 +102,19 @@ def create_app(catalog: RobotCatalog | None = None, relay=None, frontend_dist=No
         if path is None:
             raise HTTPException(status_code=404, detail="image not found")
         return FileResponse(path)
+
+    @app.get("/api/robots/{robot_id}/package")
+    def robot_package(robot_id: str) -> Response:
+        found = catalog.get_robot_by_id(robot_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"unknown robot: {robot_id}")
+        data = build_package_zip(found)
+        filename = f"{package_name(found)}.zip"
+        return Response(
+            content=data,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @app.websocket("/ws/joint_states")
     async def ws_joint_states(ws: WebSocket) -> None:
