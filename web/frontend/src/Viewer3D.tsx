@@ -24,20 +24,35 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
     const height = mount.clientHeight || 400;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1e1e1e);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-    const dir = new THREE.DirectionalLight(0xffffff, 1.0);
-    dir.position.set(1, 1, 1);
-    scene.add(dir);
+    scene.background = new THREE.Color(0x0b0e14);
+    scene.fog = new THREE.Fog(0x0b0e14, 6, 14);
 
-    const camera = new THREE.PerspectiveCamera(50, width / height, 0.01, 100);
-    camera.position.set(1, 1, 1);
+    scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x1a130a, 0.9));
+    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    key.position.set(2.5, 3.5, 2);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffb070, 0.45);
+    fill.position.set(-2.5, 1.5, -1.5);
+    scene.add(fill);
+
+    const grid = new THREE.GridHelper(6, 24, 0x33405a, 0x141a24);
+    (grid.material as THREE.Material).transparent = true;
+    (grid.material as THREE.Material).opacity = 0.6;
+    scene.add(grid);
+
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.01, 100);
+    camera.position.set(1.6, 1.15, 1.6);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     mount.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 0.25, 0);
+    controls.update();
 
     const loader = new URDFLoader();
     loader.packages = (pkg: string) =>
@@ -98,27 +113,24 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
   };
 
   return (
-    <div>
-      <div
-        ref={mountRef}
-        style={{ width: "100%", height: 400, border: "1px solid #444" }}
-      />
-      <label>
-        <input
-          type="checkbox"
-          checked={showCollision}
-          onChange={(e) => setShowCollision(e.target.checked)}
-        />
-        Show collision
-      </label>
-      {liveJoints ? (
-        <p className="live-note">Live ROS joint states</p>
-      ) : (
-        <div>
-          {joints.map((name) => (
-            <div key={name}>
-              <label>
-                {name}
+    <div className="viewer3d">
+      <div ref={mountRef} className="viewer-canvas" />
+      <div className="viewer-controls">
+        <label className="viewer-toggle">
+          <input
+            type="checkbox"
+            checked={showCollision}
+            onChange={(e) => setShowCollision(e.target.checked)}
+          />
+          <span>Show collision</span>
+        </label>
+        {liveJoints ? (
+          <p className="live-note">Live ROS joint states</p>
+        ) : (
+          <div className="joint-grid">
+            {joints.map((name) => (
+              <label className="joint-row" key={name}>
+                <span className="joint-name">{name}</span>
                 <input
                   type="range"
                   min={-Math.PI}
@@ -128,10 +140,10 @@ export function Viewer3D({ urdfXml, meshBase, liveJoints }: Viewer3DProps) {
                   onChange={(e) => setJoint(name, Number(e.target.value))}
                 />
               </label>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
