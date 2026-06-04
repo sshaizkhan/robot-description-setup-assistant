@@ -7,6 +7,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
 
 :root {
+  color-scheme: light;     /* render native controls (select popup) light */
   --paper: #f4f3ef;       /* app background — warm off-white */
   --surface: #ffffff;      /* cards / panels */
   --surface-2: #faf9f6;    /* recessed fields */
@@ -32,6 +33,7 @@
 
 /* Dark mode — same minimal language, inverted */
 [data-theme="dark"] {
+  color-scheme: dark;      /* native select popup + scrollbars render dark */
   --paper: #100f0e;
   --surface: #1a1917;
   --surface-2: #211f1c;
