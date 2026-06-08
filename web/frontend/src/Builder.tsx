@@ -117,6 +117,7 @@ export function Builder() {
     <Viewer3D
       urdfXml={armUrdf!.urdf_xml}
       meshBase={armUrdf!.mesh_base}
+      meshOptBase={armUrdf!.mesh_opt_base}
       armAttach={arm?.attach}
       endEffector={
         eeUrdf && eeUrdf.urdf_xml

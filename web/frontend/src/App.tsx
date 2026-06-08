@@ -256,6 +256,7 @@ export function App() {
             <Viewer3D
               urdfXml={urdf.urdf_xml}
               meshBase={urdf.mesh_base}
+              meshOptBase={urdf.mesh_opt_base}
               liveJoints={live ? liveJoints : null}
             />
           ) : (

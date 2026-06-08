@@ -3,7 +3,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import URDFLoader, { type URDFRobot } from "urdf-loader";
-import { resolvePackageUrl } from "./meshUrl";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { resolvePackageUrl, optimizedMeshUrl } from "./meshUrl";
 import { meshNameFromUrl } from "./meshError";
 
 type AnyObj = THREE.Object3D & {
@@ -162,6 +163,7 @@ interface AssemblyPart {
 interface Viewer3DProps {
   urdfXml: string; // the arm
   meshBase: string;
+  meshOptBase?: string;
   liveJoints?: Record<string, number> | null;
   armAttach?: Attach; // arm's tool frame (default "tool0")
   endEffector?: AssemblyPart | null; // attached to the arm's tool frame
@@ -171,6 +173,7 @@ interface Viewer3DProps {
 export function Viewer3D({
   urdfXml,
   meshBase,
+  meshOptBase = "/meshes-opt",
   liveJoints,
   armAttach,
   endEffector,
@@ -292,15 +295,35 @@ export function Viewer3D({
         done: (mesh: THREE.Object3D, err?: Error) => void,
       ) => {
         pending += 1;
-        def.call(l, path, manager, (mesh: THREE.Object3D, err?: Error) => {
-          if (err) {
-            console.warn(`Viewer3D: mesh failed to load: ${path}`, err);
-            failed.push(path);
-          }
-          done(mesh, err);
-          pending -= 1;
-          maybeReveal();
-        });
+        // Load the original mesh via urdf-loader's default loader; record any
+        // failure for the warning banner.
+        const loadOriginal = () => {
+          def.call(l, path, manager, (mesh: THREE.Object3D, err?: Error) => {
+            if (err) {
+              console.warn(`Viewer3D: mesh failed to load: ${path}`, err);
+              failed.push(path);
+            }
+            done(mesh, err);
+            pending -= 1;
+            maybeReveal();
+          });
+        };
+        // Prefer the optimized .glb when one exists for this visual mesh.
+        const opt = optimizedMeshUrl(meshBase, meshOptBase, path);
+        if (opt) {
+          new GLTFLoader(manager).load(
+            opt,
+            (gltf) => {
+              done(gltf.scene);
+              pending -= 1;
+              maybeReveal();
+            },
+            undefined,
+            () => loadOriginal(), // optimized missing/failed -> original (+banner)
+          );
+        } else {
+          loadOriginal();
+        }
       };
       return l;
     };
@@ -365,6 +388,7 @@ export function Viewer3D({
   }, [
     urdfXml,
     meshBase,
+    meshOptBase,
     collisionEnabled,
     endEffector?.urdfXml,
     base?.urdfXml,
