@@ -1,5 +1,9 @@
+import os
+import shutil
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import optimize_meshes as o
@@ -22,6 +26,7 @@ def test_decimation_percent_clamps():
     assert o.decimation_percent(10_000_000, 2_000_000) == 0.2
     assert o.decimation_percent(2_100_000, 2_000_000) == 0.95  # clamp high
     assert o.decimation_percent(100_000_000, 2_000_000) == 0.05  # clamp low
+    assert o.decimation_percent(0, 2_000_000) == 0.95  # zero-bytes guard
 
 
 def test_needs_update(tmp_path):
@@ -30,7 +35,6 @@ def test_needs_update(tmp_path):
     out = tmp_path / "a.glb"
     assert o.needs_update(src, out)  # missing output
     out.write_bytes(b"glTF")
-    import os
     os.utime(out, (src.stat().st_mtime + 10, src.stat().st_mtime + 10))
     assert not o.needs_update(src, out)  # output newer
 
@@ -38,11 +42,17 @@ def test_needs_update(tmp_path):
 SHARE = o.DEFAULT_SHARE
 FANUC = "fanuc_robot_descriptions/meshes/lr_mate_200id_4s/visual"
 
+_FANUC_PRESENT = (o.DEFAULT_SHARE / f"{FANUC}/link_6.dae").exists()
+needs_fanuc = pytest.mark.skipif(
+    not _FANUC_PRESENT, reason="Fanuc meshes not installed"
+)
+
 
 def _src(rel: str):
     return SHARE / rel
 
 
+@needs_fanuc
 def test_convert_small_no_decimation(tmp_path):
     src = _src(f"{FANUC}/link_6.dae")  # ~0.15 MiB -> small glb, under target
     out = tmp_path / "link_6.glb"
@@ -54,6 +64,7 @@ def test_convert_small_no_decimation(tmp_path):
     assert res["decimated"] is False
 
 
+@needs_fanuc
 def test_convert_large_decimates(tmp_path):
     src = _src(f"{FANUC}/link_1.dae")  # ~8.9 MiB -> glb ~3.3 MiB, over 2 MiB target
     out = tmp_path / "link_1.glb"
@@ -62,11 +73,10 @@ def test_convert_large_decimates(tmp_path):
     assert out.read_bytes()[:4] == b"glTF"
     assert res["decimated"] is True
     assert out.stat().st_size <= o.TARGET_BYTES * 1.25  # near/under target
+    assert out.stat().st_size < src.stat().st_size  # decimation actually shrank it
 
 
-import shutil
-
-
+@needs_fanuc
 def test_main_converts_a_tmp_share(tmp_path):
     # Build a tiny fake share tree with one small visual mesh, plus a collision
     # mesh that must be ignored.

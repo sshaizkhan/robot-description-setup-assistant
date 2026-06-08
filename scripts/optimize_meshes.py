@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import trimesh
@@ -45,14 +46,24 @@ def needs_update(src: Path, out: Path) -> bool:
 
 
 def _decimate_to_target(src: Path, target_bytes: int, first_glb: bytes) -> bytes:
-    """Merge to a single mesh and quadric-decimate toward target. Two passes max."""
+    """Merge to a single mesh and quadric-decimate toward target. Two passes max.
+
+    If a decimation pass collapses the mesh to zero faces, fall back to the best
+    valid glb so we never write an empty model to the cache.
+    """
     mesh = trimesh.load(src, force="mesh")
     pct = decimation_percent(len(first_glb), target_bytes)
-    out = mesh.simplify_quadric_decimation(percent=pct).export(file_type="glb")
-    if len(out) > target_bytes and len(out) > 0:
-        pct2 = max(0.05, round(pct * target_bytes / len(out), 4))
-        out = mesh.simplify_quadric_decimation(percent=pct2).export(file_type="glb")
-    return out
+    reduced = mesh.simplify_quadric_decimation(percent=pct)
+    if len(reduced.faces) == 0:
+        return first_glb
+    out = reduced.export(file_type="glb")
+    if len(out) <= target_bytes:
+        return out
+    pct2 = max(0.05, round(pct * target_bytes / len(out), 4))
+    reduced2 = mesh.simplify_quadric_decimation(percent=pct2)
+    if len(reduced2.faces) == 0:
+        return out
+    return reduced2.export(file_type="glb")
 
 
 def convert_one(src: Path, out: Path, target_bytes: int) -> dict:
@@ -68,7 +79,7 @@ def convert_one(src: Path, out: Path, target_bytes: int) -> dict:
     return {"decimated": decimated, "bytes": len(glb)}
 
 
-def iter_visual_meshes(share_dir: Path):
+def iter_visual_meshes(share_dir: Path) -> Iterator[Path]:
     for p in sorted(share_dir.rglob("*")):
         if p.is_file() and is_visual_mesh(p):
             yield p
@@ -94,9 +105,10 @@ def main(argv: list[str] | None = None) -> int:
         if not needs_update(src, out):
             skipped += 1
             continue
-        if src.stat().st_size > max_input:
+        st = src.stat()
+        if st.st_size > max_input:
             too_big += 1
-            print(f"SKIP (too large: {src.stat().st_size // 1024 // 1024} MiB) {src}",
+            print(f"SKIP (too large: {st.st_size // 1024 // 1024} MiB) {src}",
                   file=sys.stderr)
             continue
         try:
