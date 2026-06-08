@@ -3,9 +3,10 @@ from rdsa_web.catalog import RobotCatalog
 
 def test_loads_all_robots_and_categories(robots_yaml_path):
     cat = RobotCatalog.from_file(robots_yaml_path)
-    # 20 arms + 2 end-effectors + 5 bases; 3 arm categories + grippers + bases.
-    assert len(cat.get_all_robots()) == 27
-    assert len(cat.get_categories()) == 5
+    # 488 arms + 2 end-effectors + 5 bases; kuka/abb/fanuc/yaskawa/universal_robots
+    # + franka + grippers + bases categories.
+    assert len(cat.get_all_robots()) == 495
+    assert len(cat.get_categories()) == 8
 
 
 def test_ur3_fields_parsed(robots_yaml_path):

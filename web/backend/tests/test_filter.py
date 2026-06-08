@@ -8,12 +8,12 @@ def _cat(p):
 
 def test_empty_filter_returns_all(robots_yaml_path):
     cat = _cat(robots_yaml_path)
-    assert len(cat.filter_robots(RobotFilter())) == 27
+    assert len(cat.filter_robots(RobotFilter())) == 495
 
 
 def test_filter_by_type(robots_yaml_path):
     cat = _cat(robots_yaml_path)
-    assert len(cat.filter_robots(RobotFilter(type="arm"))) == 20
+    assert len(cat.filter_robots(RobotFilter(type="arm"))) == 488
     assert len(cat.filter_robots(RobotFilter(type="end_effector"))) == 2
     assert len(cat.filter_robots(RobotFilter(type="base"))) == 5
 
