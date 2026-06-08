@@ -59,6 +59,7 @@ export interface RobotFilter {
 export interface UrdfResponse {
   urdf_xml: string;
   mesh_base: string;
+  mesh_opt_base?: string;
   missing_packages: string[];
   error?: string;
 }
