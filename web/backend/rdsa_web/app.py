@@ -145,6 +145,7 @@ def create_app(catalog=None, relay=None, frontend_dist=None) -> FastAPI:
         return {
             "urdf_xml": data.get("urdf_xml", ""),
             "mesh_base": "/meshes",
+            "mesh_opt_base": "/meshes-opt",
             "missing_packages": data.get("missing_packages", []),
             "error": data.get("error", ""),
         }
@@ -164,6 +165,28 @@ def create_app(catalog=None, relay=None, frontend_dist=None) -> FastAPI:
         return Response(
             content=data,
             media_type=media_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    mesh_cache = Path(
+        os.environ.get(
+            "RDSA_MESH_CACHE",
+            str(Path(__file__).resolve().parent.parent / "mesh_cache"),
+        )
+    )
+
+    @app.get("/meshes-opt/{pkg}/{rel:path}")
+    def mesh_opt(pkg: str, rel: str) -> Response:
+        # Optimized .glb assets from the build-time cache (trusted local files).
+        base = mesh_cache.resolve()
+        candidate = (base / pkg / rel).resolve()
+        if (
+            base not in candidate.parents and candidate != base
+        ) or not candidate.is_file():
+            raise HTTPException(status_code=404, detail="optimized mesh not found")
+        return Response(
+            content=candidate.read_bytes(),
+            media_type="model/gltf-binary",
             headers={"Cache-Control": "public, max-age=86400"},
         )
 

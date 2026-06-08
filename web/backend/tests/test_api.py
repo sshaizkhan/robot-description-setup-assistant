@@ -30,13 +30,13 @@ def test_health_returns_ok():
 def test_get_categories():
     resp = _client().get("/api/categories")
     assert resp.status_code == 200
-    assert len(resp.json()) == 5
+    assert len(resp.json()) == 8
 
 
 def test_get_robots():
     resp = _client().get("/api/robots")
     assert resp.status_code == 200
-    assert len(resp.json()) == 27
+    assert len(resp.json()) == 495
 
 
 def test_get_robot_by_id():
@@ -68,8 +68,15 @@ def test_urdf_endpoint_shape():
     resp = _client().get("/api/robots/ur3/urdf")
     assert resp.status_code == 200
     body = resp.json()
-    assert set(body.keys()) == {"urdf_xml", "mesh_base", "missing_packages", "error"}
+    assert set(body.keys()) == {
+        "urdf_xml",
+        "mesh_base",
+        "mesh_opt_base",
+        "missing_packages",
+        "error",
+    }
     assert body["mesh_base"] == "/meshes"
+    assert body["mesh_opt_base"] == "/meshes-opt"
     assert isinstance(body["urdf_xml"], str)
     assert isinstance(body["missing_packages"], list)
 
@@ -160,7 +167,7 @@ def test_api_still_wins_over_spa_mount(tmp_path):
         catalog=RobotCatalog.from_file(ROBOTS_YAML), frontend_dist=str(dist)
     )
     client = TestClient(app)
-    assert len(client.get("/api/robots").json()) == 27
+    assert len(client.get("/api/robots").json()) == 495
 
 
 def test_no_spa_mount_without_dist():
@@ -203,3 +210,28 @@ def test_catalog_503_when_service_unavailable():
     client = TestClient(app)
     assert client.get("/api/robots").status_code == 503
     assert client.get("/api/categories").status_code == 503
+
+
+def test_mesh_opt_serves_cached_glb(tmp_path, monkeypatch):
+    cache = tmp_path / "mesh_cache"
+    rel = cache / "pkg" / "meshes" / "r" / "visual"
+    rel.mkdir(parents=True)
+    (rel / "link_1.glb").write_bytes(b"glTF\x02\x00\x00\x00rest")
+    monkeypatch.setenv("RDSA_MESH_CACHE", str(cache))
+    client = _client()
+    resp = client.get("/meshes-opt/pkg/meshes/r/visual/link_1.glb")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "model/gltf-binary"
+    assert resp.content[:4] == b"glTF"
+
+
+def test_mesh_opt_404_for_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("RDSA_MESH_CACHE", str(tmp_path / "mesh_cache"))
+    resp = _client().get("/meshes-opt/pkg/nope.glb")
+    assert resp.status_code == 404
+
+
+def test_mesh_opt_blocks_traversal(tmp_path, monkeypatch):
+    monkeypatch.setenv("RDSA_MESH_CACHE", str(tmp_path / "mesh_cache"))
+    resp = _client().get("/meshes-opt/pkg/..%2f..%2fetc%2fpasswd")
+    assert resp.status_code == 404
