@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolvePackageUrl } from "../meshUrl";
-import { optimizedMeshUrl } from "../meshUrl";
+import { optimizedMeshUrl, resolvePackageUrl } from "../meshUrl";
 
 describe("resolvePackageUrl", () => {
   it("maps a package:// URL to the mesh base route", () => {

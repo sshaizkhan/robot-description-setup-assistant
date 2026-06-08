@@ -314,6 +314,12 @@ export function Viewer3D({
           new GLTFLoader(manager).load(
             opt,
             (gltf) => {
+              if (!gltf.scene || gltf.scene.children.length === 0) {
+                // Optimized glb loaded but is empty/degenerate — fall back to the
+                // original mesh so the failure surfaces via the banner.
+                loadOriginal();
+                return;
+              }
               done(gltf.scene);
               pending -= 1;
               maybeReveal();
