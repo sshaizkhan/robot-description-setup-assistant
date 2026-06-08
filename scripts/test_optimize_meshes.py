@@ -62,3 +62,33 @@ def test_convert_large_decimates(tmp_path):
     assert out.read_bytes()[:4] == b"glTF"
     assert res["decimated"] is True
     assert out.stat().st_size <= o.TARGET_BYTES * 1.25  # near/under target
+
+
+import shutil
+
+
+def test_main_converts_a_tmp_share(tmp_path):
+    # Build a tiny fake share tree with one small visual mesh, plus a collision
+    # mesh that must be ignored.
+    share = tmp_path / "share"
+    pkgvis = share / "pkg" / "meshes" / "r" / "visual"
+    pkgcol = share / "pkg" / "meshes" / "r" / "collision"
+    pkgvis.mkdir(parents=True)
+    pkgcol.mkdir(parents=True)
+    shutil.copy(o.DEFAULT_SHARE / f"{FANUC}/link_6.dae", pkgvis / "link_6.dae")
+    shutil.copy(o.DEFAULT_SHARE / f"{FANUC}/link_6.dae", pkgcol / "link_6.dae")
+    cache = tmp_path / "cache"
+
+    rc = o.main(["--share-dir", str(share), "--cache-dir", str(cache)])
+    assert rc == 0
+    assert (cache / "pkg" / "meshes" / "r" / "visual" / "link_6.glb").is_file()
+    # collision mesh was NOT converted
+    assert not (cache / "pkg" / "meshes" / "r" / "collision" / "link_6.glb").exists()
+
+    # Idempotent: second run skips (cache file mtime unchanged).
+    mtime = (cache / "pkg" / "meshes" / "r" / "visual" / "link_6.glb").stat().st_mtime
+    rc2 = o.main(["--share-dir", str(share), "--cache-dir", str(cache)])
+    assert rc2 == 0
+    assert (
+        cache / "pkg" / "meshes" / "r" / "visual" / "link_6.glb"
+    ).stat().st_mtime == mtime

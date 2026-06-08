@@ -66,3 +66,53 @@ def convert_one(src: Path, out: Path, target_bytes: int) -> dict:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(glb)
     return {"decimated": decimated, "bytes": len(glb)}
+
+
+def iter_visual_meshes(share_dir: Path):
+    for p in sorted(share_dir.rglob("*")):
+        if p.is_file() and is_visual_mesh(p):
+            yield p
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--share-dir", default=str(DEFAULT_SHARE))
+    ap.add_argument("--cache-dir", default=str(DEFAULT_CACHE))
+    ap.add_argument("--target-mb", type=float, default=TARGET_BYTES / 1024 / 1024)
+    ap.add_argument("--max-input-mb", type=float, default=80.0,
+                    help="skip source meshes larger than this (avoid OOM)")
+    args = ap.parse_args(argv)
+
+    share = Path(args.share_dir)
+    cache = Path(args.cache_dir)
+    target = int(args.target_mb * 1024 * 1024)
+    max_input = int(args.max_input_mb * 1024 * 1024)
+
+    converted = skipped = decimated = failed = too_big = 0
+    for src in iter_visual_meshes(share):
+        out = cache_path(share, cache, src)
+        if not needs_update(src, out):
+            skipped += 1
+            continue
+        if src.stat().st_size > max_input:
+            too_big += 1
+            print(f"SKIP (too large: {src.stat().st_size // 1024 // 1024} MiB) {src}",
+                  file=sys.stderr)
+            continue
+        try:
+            res = convert_one(src, out, target)
+            converted += 1
+            decimated += 1 if res["decimated"] else 0
+        except Exception as exc:  # noqa: BLE001 - degrade gracefully, keep going
+            failed += 1
+            print(f"FAIL {src}: {exc}", file=sys.stderr)
+
+    print(
+        f"converted: {converted} (decimated: {decimated}), "
+        f"skipped-cached: {skipped}, too-big: {too_big}, failed: {failed}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
