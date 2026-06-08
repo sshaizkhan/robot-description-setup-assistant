@@ -75,6 +75,7 @@ web/backend/*.egg-info/
 web/frontend/node_modules/
 web/frontend/dist/
 web/frontend/*.tsbuildinfo
+web/backend/mesh_cache/
 
 # Playwright artifacts
 .playwright-mcp/

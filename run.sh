@@ -65,6 +65,16 @@ else
   echo "[run] frontend dist present — skipping build (BUILD_FRONTEND=1 to force)"
 fi
 
+# Optimized mesh cache (built by scripts/optimize_meshes.py). Not auto-run: the
+# conversion is heavy (~15-20 min once). Hint if it is missing/empty.
+MESH_CACHE="${RDSA_MESH_CACHE:-$HERE/web/backend/mesh_cache}"
+if [ -z "$(ls -A "$MESH_CACHE" 2>/dev/null)" ]; then
+  echo "[run] note: optimized mesh cache empty ($MESH_CACHE)."
+  echo "[run]   large meshes will be skipped in the viewer. To build it:"
+  echo "[run]   web/backend/.venv/bin/python scripts/optimize_meshes.py"
+fi
+export RDSA_MESH_CACHE="$MESH_CACHE"
+
 # --- 4. shutdown handling --------------------------------------------------
 NODE_PID=""
 UVI_PID=""
