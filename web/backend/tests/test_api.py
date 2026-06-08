@@ -217,6 +217,7 @@ def test_mesh_opt_serves_cached_glb(tmp_path, monkeypatch):
     rel = cache / "pkg" / "meshes" / "r" / "visual"
     rel.mkdir(parents=True)
     (rel / "link_1.glb").write_bytes(b"glTF\x02\x00\x00\x00rest")
+    # monkeypatch.setenv must precede _client(): create_app() reads the env then.
     monkeypatch.setenv("RDSA_MESH_CACHE", str(cache))
     client = _client()
     resp = client.get("/meshes-opt/pkg/meshes/r/visual/link_1.glb")
@@ -232,6 +233,12 @@ def test_mesh_opt_404_for_missing(tmp_path, monkeypatch):
 
 
 def test_mesh_opt_blocks_traversal(tmp_path, monkeypatch):
-    monkeypatch.setenv("RDSA_MESH_CACHE", str(tmp_path / "mesh_cache"))
-    resp = _client().get("/meshes-opt/pkg/..%2f..%2fetc%2fpasswd")
+    cache = tmp_path / "mesh_cache"
+    cache.mkdir()
+    # A real file OUTSIDE the cache root that a traversal would reach if the
+    # containment guard were absent.
+    secret = tmp_path / "secret.glb"
+    secret.write_bytes(b"glTF\x02secret")
+    monkeypatch.setenv("RDSA_MESH_CACHE", str(cache))
+    resp = _client().get("/meshes-opt/pkg/../../secret.glb")
     assert resp.status_code == 404

@@ -28,7 +28,7 @@ class _QuietPathsFilter(logging.Filter):
         # uvicorn.access args: (client, method, path, http_version, status)
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
             path = args[2]
-            if path.startswith("/meshes/") or path.endswith("/image"):
+            if path.startswith(("/meshes/", "/meshes-opt/")) or path.endswith("/image"):
                 return False
         return True
 
