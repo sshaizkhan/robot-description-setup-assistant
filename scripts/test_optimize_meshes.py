@@ -33,3 +33,32 @@ def test_needs_update(tmp_path):
     import os
     os.utime(out, (src.stat().st_mtime + 10, src.stat().st_mtime + 10))
     assert not o.needs_update(src, out)  # output newer
+
+
+SHARE = o.DEFAULT_SHARE
+FANUC = "fanuc_robot_descriptions/meshes/lr_mate_200id_4s/visual"
+
+
+def _src(rel: str):
+    return SHARE / rel
+
+
+def test_convert_small_no_decimation(tmp_path):
+    src = _src(f"{FANUC}/link_6.dae")  # ~0.15 MiB -> small glb, under target
+    out = tmp_path / "link_6.glb"
+    res = o.convert_one(src, out, o.TARGET_BYTES)
+    assert out.is_file()
+    data = out.read_bytes()
+    assert data[:4] == b"glTF"  # valid binary glTF
+    assert len(data) < src.stat().st_size  # smaller than source
+    assert res["decimated"] is False
+
+
+def test_convert_large_decimates(tmp_path):
+    src = _src(f"{FANUC}/link_1.dae")  # ~8.9 MiB -> glb ~3.3 MiB, over 2 MiB target
+    out = tmp_path / "link_1.glb"
+    res = o.convert_one(src, out, o.TARGET_BYTES)
+    assert out.is_file()
+    assert out.read_bytes()[:4] == b"glTF"
+    assert res["decimated"] is True
+    assert out.stat().st_size <= o.TARGET_BYTES * 1.25  # near/under target

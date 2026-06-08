@@ -42,3 +42,27 @@ def decimation_percent(glb_bytes: int, target_bytes: int) -> float:
 
 def needs_update(src: Path, out: Path) -> bool:
     return (not out.is_file()) or out.stat().st_mtime < src.stat().st_mtime
+
+
+def _decimate_to_target(src: Path, target_bytes: int, first_glb: bytes) -> bytes:
+    """Merge to a single mesh and quadric-decimate toward target. Two passes max."""
+    mesh = trimesh.load(src, force="mesh")
+    pct = decimation_percent(len(first_glb), target_bytes)
+    out = mesh.simplify_quadric_decimation(percent=pct).export(file_type="glb")
+    if len(out) > target_bytes and len(out) > 0:
+        pct2 = max(0.05, round(pct * target_bytes / len(out), 4))
+        out = mesh.simplify_quadric_decimation(percent=pct2).export(file_type="glb")
+    return out
+
+
+def convert_one(src: Path, out: Path, target_bytes: int) -> dict:
+    """Convert src mesh to a .glb at out. Returns {'decimated': bool, 'bytes': int}."""
+    scene = trimesh.load(src, force="scene")
+    glb = scene.export(file_type="glb")
+    decimated = False
+    if len(glb) > target_bytes:
+        glb = _decimate_to_target(src, target_bytes, glb)
+        decimated = True
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(glb)
+    return {"decimated": decimated, "bytes": len(glb)}
