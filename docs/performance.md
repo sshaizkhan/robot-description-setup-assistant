@@ -162,18 +162,48 @@ software renderer every frame is drawn by the CPU, so these times describe this 
 | heap growth per open, median B | 7,388 | 3,564 | 7,378 |
 | leak detector | pass | pass | pass |
 
-Selection time doubles from medium to stress. A click rebuilds the whole scene, and
-`designerScene.ts` parses every mesh's bytes again (`STLLoader`, `OBJLoader`) and uploads new
-buffers on each rebuild. Reusing parsed geometry by content is part of #333.
+Selection time doubled from medium to stress because a click rebuilt the whole scene and
+`designerScene.ts` parsed every mesh's bytes again. That is fixed (#574), see below.
+
+### Shared geometry, cancelling and the light view (#574)
+
+- **Shared geometry.** `designerScene.ts` decodes each mesh file once and keeps the result by
+  its bytes. An archive keeps one blob per digest, so every copy of a file is the same bytes.
+  Every mesh drawn from those bytes, in every scene rebuilt after a click or an edit, shares one
+  `BufferGeometry`. `releaseMeshes` frees it when the project's files change, and
+  `disposeObject3D` leaves shared geometry alone.
+- **Members as views.** `unzipFiles` returns stored members as views into the ZIP's bytes, not
+  as copies.
+- **Cancelling.** `openArchive` and `unzipFiles` take an `AbortSignal` and stop between files.
+  While a file is opening, the Designer shows a note with a Cancel button. The note floats over
+  the page, because a note in the layout would resize and redraw the 3D view on every open.
+- **Light view.** This view draws each mesh as its bounding box and keeps only the box.
+  - It turns on by itself when the mesh files are over 64 MB, or over 16 MB when
+    `navigator.deviceMemory` is 2 GB or less.
+  - It also turns on when the last drawing of the component never finished. Before the
+    viewport draws meshes, it writes the component's id to localStorage (`drawGuard.ts`). It
+    deletes the note two frames after the drawing is on screen. If the note is still there
+    when the page comes back, the tab was killed while drawing, and the page says so.
+  - The Light button turns it on or off.
+
+`browser.py` now also reports `renderer_growth_bytes_per_cycle`, the median growth of the
+renderer's resident memory from one counted open to the next. It is not a failure.
+
+Here are the stress measurements in the cloud container: 2 samples, 10 selections, 20 warm-up
+opens and 10 counted opens.
+
+| Measure | before (master 68c815f) | after |
+|---|---|---|
+| open, warm, median s | 0.284 | 0.265 |
+| selection, median ms (p95) | 127 (173) | 93 (120) |
+| renderer growth per open, median | +113 KB | -70 KB |
 
 ## Not measured yet
 
 These stay NOT_RUN until there is a harness for them:
 
 - the catalog's 3D viewer, and memory on a real graphics card;
-- shared geometry between instances in the browser;
-- cancelling an import in the browser and the cleanup after it (the service side is the
-  `cancel` scenario);
+- how long a browser import takes to stop after Cancel (it stops between files; not timed);
 - stale workers in the browser.
 
 The numbers above belong to the cloud container, not to the reference low-memory machine. No CI

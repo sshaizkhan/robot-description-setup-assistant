@@ -1,4 +1,5 @@
 // A project archive in the browser, against the one rdsa/test/test_project.py exports (#294).
+import { vi } from "vitest";
 import cases from "./projectArchiveCases.json";
 import { ArchiveError, openArchive } from "../projectArchive";
 import { unzipFiles, zipFiles } from "../zip";
@@ -28,6 +29,27 @@ describe("project archive (#294)", () => {
     expect(opened.diagnostics).toEqual([]);
     const arm = opened.components.two_link_arm as unknown as Record<string, unknown>;
     expect(arm.extensions).toEqual({ vendor_x: { stiffness_note: "kept as given", level: 3 } });
+  });
+
+  it("stops when its signal is aborted, with the signal's reason (#333)", async () => {
+    const controller = new AbortController();
+    controller.abort("cancelled");
+    await expect(openArchive(archive(), controller.signal)).rejects.toBe("cancelled");
+    await expect(unzipFiles(archive(), controller.signal)).rejects.toBe("cancelled");
+    // Aborted while the revisions are checked: not reported as a damaged revision.
+    const late = new AbortController();
+    const files = await unzipFiles(archive());
+    const digest = globalThis.crypto.subtle.digest.bind(globalThis.crypto.subtle);
+    let calls = 0;
+    const spy = vi.spyOn(globalThis.crypto.subtle, "digest").mockImplementation((algorithm, data) => {
+      if (++calls === 1) late.abort("cancelled");
+      return digest(algorithm, data);
+    });
+    try {
+      await expect(openArchive(await bytes(zipFiles(files)), late.signal)).rejects.toBe("cancelled");
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("refuses repeated, unsafe and unexpected members before reading any", async () => {

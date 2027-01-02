@@ -618,6 +618,7 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .badge svg.lucide { width: 0.95em; height: 0.95em; }
 .designer-viewport { position: relative; min-height: 320px; overflow: hidden; background: var(--stage); }
 .designer-preview-badge { position: absolute; top: 12px; left: 12px; right: 12px; width: fit-content; padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); font-size: 0.85rem; }
+.designer-light-badge { position: absolute; top: 56px; left: 12px; max-width: min(520px, calc(100% - 24px)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); font-size: 0.85rem; }
 .designer-partial { position: absolute; left: 12px; bottom: 64px; max-width: min(460px, calc(100% - 24px)); padding: 8px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); font-size: 0.84rem; }
 .designer-partial summary { cursor: pointer; color: var(--warn); font-weight: 600; }
 .designer-partial ul { margin: 6px 0 0; padding-left: 18px; }
@@ -1157,3 +1158,4 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .datasheet-reason { color: var(--ink-2); }
 .datasheet-reason.not_measured { color: #8a5a00; }
 @media (max-width: 900px) { .datasheet-body { grid-template-columns: 1fr; } }
+.designer-opening.floating { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; margin: 0; box-shadow: var(--shadow); }

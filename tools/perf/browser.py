@@ -204,12 +204,15 @@ def sample(browser: Any, url: str, archive: Path, drawable: list[int], selection
     # caches) by less each time, and would read as a leak over a few cycles.
     for _ in range(warmup):
         open_zip(page, archive, drawable)
-    warm, heaps = [], []
+    warm, heaps, resident = [], [], []
     for _ in range(cycles):
         if inject_leak:
             page.evaluate(LEAK)
         warm.append(open_zip(page, archive, drawable))
-        heaps.append(int(metrics(cdp, system)["heap_bytes"]))
+        after = metrics(cdp, system)
+        heaps.append(int(after["heap_bytes"]))
+        if after["renderer_rss_bytes"] is not None:
+            resident.append(int(after["renderer_rss_bytes"]))
     context.close()
     return {"open_cold_s": opened, "select_ms": times, "selections_missed": missed,
             "heap_open_bytes": after_open["heap_bytes"],
@@ -218,6 +221,11 @@ def sample(browser: Any, url: str, archive: Path, drawable: list[int], selection
             "gpu_rss_bytes": after_select["gpu_rss_bytes"],
             "dom_nodes": after_select["dom_nodes"], "rows": len(rows), "open_warm_s": warm,
             "heap_cycles_bytes": heaps, "growth_bytes_per_cycle": measure.growth(heaps),
+            # Mesh bytes and decoded geometry live outside the heap: the renderer's resident
+            # memory over the same opens shows whether they are let go (#333). Not a failure.
+            "renderer_cycles_bytes": resident,
+            "renderer_growth_bytes_per_cycle":
+                measure.growth(resident) if len(resident) > 1 else None,
             "page_errors": errors}
 
 
@@ -258,6 +266,9 @@ def run(level: str, samples: int, selections: int, warmup: int, cycles: int, inj
         **{key: measure.summary([r[key] for r in runs]) for key in
            ("renderer_rss_bytes", "gpu_rss_bytes") if all(r[key] is not None for r in runs)},
         "growth_bytes_per_cycle": measure.summary([r["growth_bytes_per_cycle"] for r in runs]),
+        **({"renderer_growth_bytes_per_cycle": measure.summary(
+            [r["renderer_growth_bytes_per_cycle"] for r in runs])}
+           if all(r.get("renderer_growth_bytes_per_cycle") is not None for r in runs) else {}),
     }
     failures = []
     worst = measures["growth_bytes_per_cycle"]["max"]

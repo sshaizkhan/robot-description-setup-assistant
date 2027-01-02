@@ -84,8 +84,11 @@ export function zipNames(zip: Uint8Array): string[] {
   return names;
 }
 
-/** Path -> content of a zip file, stored or deflated, as Python's zipfile writes them. */
-export async function unzipFiles(zip: Uint8Array): Promise<Record<string, Uint8Array>> {
+/**
+ * Path -> content of a zip file, stored or deflated, as Python's zipfile writes them. With a
+ * signal, reading stops between members once it is aborted (#333), with the signal's reason.
+ */
+export async function unzipFiles(zip: Uint8Array, signal?: AbortSignal): Promise<Record<string, Uint8Array>> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   let end = zip.length - 22;
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
@@ -95,6 +98,7 @@ export async function unzipFiles(zip: Uint8Array): Promise<Record<string, Uint8A
   const decoder = new TextDecoder();
   const files: Record<string, Uint8Array> = {};
   for (let n = 0; n < count; n++) {
+    signal?.throwIfAborted();
     if (view.getUint32(entry, true) !== 0x02014b50) throw new Error("a broken zip file");
     const method = view.getUint16(entry + 10, true);
     const packed = view.getUint32(entry + 20, true);
@@ -103,18 +107,20 @@ export async function unzipFiles(zip: Uint8Array): Promise<Record<string, Uint8A
     const local = view.getUint32(entry + 42, true);
     const name = decoder.decode(zip.subarray(entry + 46, entry + 46 + nameLength));
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-    const data = zip.slice(start, start + packed);
+    // A view, not a copy (#333): a project's meshes stay in the bytes of the ZIP they came in.
+    const data = zip.subarray(start, start + packed);
     if (method === 0) files[name] = data;
-    else if (method === 8) files[name] = await inflate(data);
+    else if (method === 8) files[name] = await inflate(data, signal);
     else throw new Error(`${name} is packed in a way this page cannot read`);
     entry += 46 + skip;
   }
   return files;
 }
 
-async function inflate(data: Uint8Array): Promise<Uint8Array> {
+async function inflate(data: Uint8Array, signal?: AbortSignal): Promise<Uint8Array> {
   const stream = new Response(data as BodyInit).body!.pipeThrough(
     new DecompressionStream("deflate-raw"),
+    signal ? { signal } : undefined,
   );
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }

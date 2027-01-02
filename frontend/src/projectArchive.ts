@@ -87,6 +87,7 @@ const json = (data: Uint8Array): unknown => JSON.parse(decoder.decode(data));
 async function readRevision(
   number: string,
   files: Record<string, Uint8Array>,
+  signal?: AbortSignal,
 ): Promise<{ record: RevisionRecord; components: Record<string, RobotDefinition>; assembly: unknown }> {
   const prefix = `revisions/${number}/`;
   const raw = files[`${prefix}revision.json`];
@@ -103,6 +104,7 @@ async function readRevision(
   const components: Record<string, RobotDefinition> = {};
   let assembly: unknown = null;
   for (const path of listed) {
+    signal?.throwIfAborted();
     const data = files[prefix + path];
     if ((await sha256(data)) !== record.files[path]) throw new Error(`${path} changed after it was saved`);
     if (path.startsWith("components/")) {
@@ -116,8 +118,11 @@ async function readRevision(
   return { record, components, assembly };
 }
 
-/** Open a project archive. Throws ArchiveError if no part of it can be trusted. */
-export async function openArchive(zip: Uint8Array): Promise<OpenedArchive> {
+/**
+ * Open a project archive. Throws ArchiveError if no part of it can be trusted. With a signal, it
+ * stops between files once the signal is aborted (#333) and throws the signal's reason.
+ */
+export async function openArchive(zip: Uint8Array, signal?: AbortSignal): Promise<OpenedArchive> {
   let names: string[];
   try {
     names = zipNames(zip);
@@ -135,7 +140,7 @@ export async function openArchive(zip: Uint8Array): Promise<OpenedArchive> {
       refuse("PROJECT_ARCHIVE_UNEXPECTED_MEMBER", "the archive holds more than a project", name);
   }
   const files: Record<string, Uint8Array> = {};
-  for (const [name, data] of Object.entries(await unzipFiles(zip))) {
+  for (const [name, data] of Object.entries(await unzipFiles(zip, signal))) {
     const path = safeName(name);
     if (path) files[path] = data;
   }
@@ -165,8 +170,9 @@ export async function openArchive(zip: Uint8Array): Promise<OpenedArchive> {
   const valid: Awaited<ReturnType<typeof readRevision>>[] = [];
   for (const number of numbers) {
     try {
-      valid.push(await readRevision(number, files));
+      valid.push(await readRevision(number, files, signal));
     } catch (error) {
+      if (signal?.aborted) throw signal.reason;
       diagnostics.push({
         code: "PROJECT_REVISION_DAMAGED",
         severity: "warning",
@@ -188,6 +194,7 @@ export async function openArchive(zip: Uint8Array): Promise<OpenedArchive> {
   const references: Record<string, string> = {};
   const assets: Record<string, AssetRecord> = head.record.content.assets;
   for (const [path, asset] of Object.entries(assets)) {
+    signal?.throwIfAborted();
     if (asset.mode === "reference") {
       references[path] = head.record.locations?.[path] ?? "";
       continue;

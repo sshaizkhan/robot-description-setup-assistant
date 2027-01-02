@@ -278,6 +278,40 @@ describe("Robot Designer", () => {
   });
 });
 
+describe("opening a big project (#333)", () => {
+  const project = () => Uint8Array.from(atob(cases.archive_base64), (c) => c.charCodeAt(0));
+  afterEach(() => localStorage.clear());
+
+  it("can be cancelled while it is read, and nothing changes", async () => {
+    render(<Designer />);
+    let release: (data: ArrayBuffer) => void = () => {};
+    const slow = new File([project()], "big.zip");
+    Object.defineProperty(slow, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve) => (release = resolve)) });
+    await act(async () => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [slow] } }));
+    expect(screen.getByText(/Opening big.zip: reading and checking its files/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => release(project().buffer as ArrayBuffer));
+    expect(await screen.findByText("Opening big.zip was cancelled. Nothing changed.")).toBeInTheDocument();
+    expect(screen.queryByText(/reading and checking its files/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Two-link test arm" })).toBeNull();
+  });
+
+  it("opens in the light view after a drawing that never finished, and can draw all again", async () => {
+    localStorage.setItem("rdsa.designer.drawing", JSON.stringify({ id: "two_link_arm", bytes: 25, at: Date.now() }));
+    render(<Designer />);
+    const file = new File([project()], "demo.zip");
+    Object.defineProperty(file, "arrayBuffer", { value: () => Promise.resolve(project().buffer) });
+    await act(async () => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }));
+    expect(await screen.findByRole("heading", { name: "Two-link test arm" })).toBeInTheDocument();
+    const view = document.querySelector(".designer-viewport")!;
+    expect(view).toHaveAttribute("data-light-view", "on");
+    expect(screen.getByText(/the tab closed before the drawing was done, most likely because it ran out of memory/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Draw all meshes" }));
+    expect(view).toHaveAttribute("data-light-view", "off");
+    expect(screen.getByRole("button", { name: /Light/ })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
 describe("an orientation given as a quaternion", () => {
   it("is shown as given and not offered as angles", () => {
     const d = structuredClone(example) as Record<string, unknown> & typeof example;

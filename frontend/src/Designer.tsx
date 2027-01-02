@@ -35,7 +35,7 @@ import {
   Activity,
   BookOpen,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog } from "./DesignerDialog";
 import { AgentQuestions, IncomingDialog, MissingFiles, RelinkDialog, type Incoming } from "./DesignerExchange";
 import { aperture, checkPhysical, gripperOf, keepPrior, revertOverride, withStatus } from "./physical";
@@ -192,12 +192,51 @@ function afterDelete(d: RobotDefinition, id: string): string {
   return (d.joints ?? []).find((j) => j.child === id)?.parent ?? COMPONENT;
 }
 
+/**
+ * A file being opened (#333): a big project takes seconds to check, and can be cancelled. Kept
+ * outside the Designer's state, so that showing the note does not render the whole page again.
+ */
+const CANCELLED = "cancelled";
+type Opening = { name: string; controller: AbortController } | null;
+let opening: Opening = null;
+const listeners = new Set<() => void>();
+const setOpeningNow = (next: Opening) => {
+  opening = next;
+  for (const listener of listeners) listener();
+};
+function startOpening(name: string): AbortController {
+  opening?.controller.abort(); // another file replaces it, without a message
+  const controller = new AbortController();
+  setOpeningNow({ name, controller });
+  return controller;
+}
+function endOpening(controller: AbortController) {
+  if (opening?.controller === controller) setOpeningNow(null);
+}
+/** Floating over a project, so that it does not move the 3D view (a resize redraws it). */
+function OpeningNote({ floating = false }: { floating?: boolean }) {
+  const now = useSyncExternalStore(
+    (listener) => (listeners.add(listener), () => listeners.delete(listener)),
+    () => opening,
+  );
+  if (!now) return null;
+  return (
+    <p className={`notice designer-opening${floating ? " floating" : ""}`} role="status">
+      Opening {now.name}: reading and checking its files.{" "}
+      <button type="button" className="button small" onClick={() => now.controller.abort(CANCELLED)}>
+        Cancel
+      </button>
+    </p>
+  );
+}
+
 type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string; origin?: ProjectOrigin; review?: DatasheetReview };
 
-async function readFile(file: File, profile: string): Promise<Opened[]> {
+async function readFile(file: File, profile: string, signal?: AbortSignal): Promise<Opened[]> {
   const bytes = new Uint8Array(await file.arrayBuffer());
+  signal?.throwIfAborted();
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-    const archive = await openArchive(bytes);
+    const archive = await openArchive(bytes, signal);
     const meshes = new Map(Object.entries(archive.embedded));
     const note = archive.diagnostics.map((d) => d.message).join(" ");
     const review = readReview(archive.evidence);
@@ -346,15 +385,22 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    const controller = startOpening(file.name);
     try {
-      const found = await readFile(file, profile);
+      const found = await readFile(file, profile, controller.signal);
+      controller.signal.throwIfAborted();
       if (!found.length) setNotice("This project holds no component yet.");
       else if (found.length === 1) open(found[0]);
       else setChoosing(found);
     } catch (e) {
-      setNotice(e instanceof ArchiveError ? `The project cannot be opened: ${e.diagnostic.message}.` : (e as Error).message);
+      if (controller.signal.aborted) {
+        if (controller.signal.reason === CANCELLED) setNotice(`Opening ${file.name} was cancelled. Nothing changed.`);
+      } else setNotice(e instanceof ArchiveError ? `The project cannot be opened: ${e.diagnostic.message}.` : (e as Error).message);
+    } finally {
+      endOpening(controller);
     }
   };
+
 
   const change = useCallback((label: string, make: (d: RobotDefinition) => { definition: RobotDefinition; selected?: string }) => {
     setHistory((h) => {
@@ -646,12 +692,13 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
               </button>
             )}
           </div>
-          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
+          <OpeningNote />
           {notice && (
             <p className="notice" role="status">
               {notice}
             </p>
           )}
+          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
         {chooser}
@@ -919,6 +966,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
       </div>
+      <OpeningNote floating />
       {notice && (
         <p className="designer-notice" role="status">
           {notice}

@@ -1,8 +1,9 @@
-import { Eye, Focus, Grid3x3, Magnet, Move, RotateCw, Scan, Tags, Weight } from "lucide-react";
+import { Box, Eye, Focus, Grid3x3, Magnet, Move, RotateCw, Scan, Tags, Weight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { buildScene, DEFAULT_LAYERS, entityHit, matrixOf, type Layers, type SceneStatus } from "./designerScene";
+import { buildScene, DEFAULT_LAYERS, entityHit, matrixOf, meshBytes, releaseMeshes, type Layers, type SceneStatus } from "./designerScene";
+import { drawn, lightViewBytes, markDrawing, unfinishedDrawing } from "./drawGuard";
 import { parentWorld, stored } from "./frameEdit";
 import { disposeObject3D } from "./materials";
 import type { RobotDefinition, Vector3 } from "./robotDefinition";
@@ -138,14 +139,34 @@ export function DesignerViewport(props: Props) {
   const label = useRef(labelOf);
   label.current = labelOf;
 
+  // The light view (#333): meshes as boxes, for a project too big for this tab's memory.
+  const [crashed] = useState(unfinishedDrawing);
+  const [lightChoice, setLightChoice] = useState<{ id: string; light: boolean } | null>(null);
+  const bytes = meshBytes(shown, meshes);
+  const lightWhy = crashed?.id === shown.id && bytes > 0 ? "crashed" : bytes > lightViewBytes() ? "large" : null;
+  const light = lightChoice?.id === shown.id ? lightChoice.light : lightWhy !== null;
+  const setLight = (on: boolean) => setLightChoice({ id: shown.id, light: on });
+
+  // Decoded geometry is kept by the bytes of each file; files the page let go are freed here.
+  const held = useRef<ReadonlyMap<string, Uint8Array>>(meshes);
+  useEffect(() => {
+    const before = new Set(held.current.values());
+    for (const bytes of meshes.values()) before.delete(bytes);
+    releaseMeshes(before);
+    held.current = meshes;
+  }, [meshes]);
+  useEffect(() => () => releaseMeshes(held.current.values()), []);
+
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const { root, status: next } = buildScene(shown, { selected, hidden, isolated, meshes, values, labels, layers, labelOf: (id) => label.current(id) });
+    // Noted until the drawing is on screen: a tab killed while drawing opens light next time.
+    if (!light && bytes > 0) markDrawing(shown.id, bytes);
+    const { root, status: next } = buildScene(shown, { selected, hidden, isolated, meshes, values, labels, layers, light, labelOf: (id) => label.current(id) });
     stage.scene.add(root);
     rootRef.current = root;
     // The pose before the edit, or the reference pose, see-through.
-    const ghost = ghosted ? buildScene(definition, { selected: null, hidden, isolated, meshes, ghost: true, layers }).root : null;
+    const ghost = ghosted ? buildScene(definition, { selected: null, hidden, isolated, meshes, ghost: true, layers, light }).root : null;
     if (ghost) stage.scene.add(ghost);
     setStatus(next);
     let frame = 0;
@@ -157,8 +178,10 @@ export function DesignerViewport(props: Props) {
       });
     }
     stage.redraw();
+    let painted = requestAnimationFrame(() => (painted = requestAnimationFrame(() => drawn())));
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(painted);
       for (const r of [root, ghost]) {
         if (!r) continue;
         r.removeFromParent();
@@ -166,7 +189,7 @@ export function DesignerViewport(props: Props) {
       }
       if (rootRef.current === root) rootRef.current = null;
     };
-  }, [shown, definition, ghosted, selected, hidden, isolated, meshes, values, labels, layers, stageRef]);
+  }, [shown, definition, ghosted, selected, hidden, isolated, meshes, values, labels, layers, light, bytes, stageRef]);
 
   useEffect(() => stageRef.current?.showGrid(showGrid), [showGrid, stageRef]);
 
@@ -311,6 +334,7 @@ export function DesignerViewport(props: Props) {
       // Read by tools/perf/browser.py (#333): the view is usable once every mesh is drawn.
       data-meshes-shown={status.meshesShown}
       data-meshes-missing={status.meshesMissing.length}
+      data-light-view={light ? "on" : "off"}
     >
       <div ref={mountRef} className="viewer-canvas" />
       <p className="sr-only" aria-live="polite">
@@ -343,6 +367,21 @@ export function DesignerViewport(props: Props) {
               </button>
             </span>
           )}
+        </div>
+      )}
+      {light && bytes > 0 && (
+        <div className="designer-light-badge" role="status">
+          <span>
+            Light view: {status.meshesBoxed ?? 0} {status.meshesBoxed === 1 ? "mesh is" : "meshes are"} drawn as boxes, to save memory.{" "}
+            {lightWhy === "crashed"
+              ? "The last time this component was drawn, the tab closed before the drawing was done, most likely because it ran out of memory."
+              : lightWhy === "large"
+                ? `Its mesh files are ${(bytes / 1048576).toFixed(0)} MB.`
+                : ""}
+          </span>
+          <button type="button" className="button small" onClick={() => setLight(false)}>
+            Draw all meshes
+          </button>
         </div>
       )}
       {partial > 0 && (
@@ -386,6 +425,9 @@ export function DesignerViewport(props: Props) {
         </button>
         <button type="button" aria-pressed={layers.collision} onClick={() => toggle("collision")} title="Collision geometry, as an orange wireframe">
           <Scan aria-hidden /> Collision
+        </button>
+        <button type="button" aria-pressed={light} onClick={() => setLight(!light)} title="Draw meshes as their bounding boxes, to save memory">
+          <Box aria-hidden /> Light
         </button>
         <button
           type="button"

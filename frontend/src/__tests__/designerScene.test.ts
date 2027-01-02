@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import example from "../designerExample.json";
 import { setField } from "../designerModel";
-import { buildScene, entityHit, matrixOf, place } from "../designerScene";
+import { buildScene, entityHit, matrixOf, meshBytes, place, releaseMeshes } from "../designerScene";
 import type { RobotDefinition } from "../robotDefinition";
 
 const arm = () => structuredClone(example) as unknown as RobotDefinition;
@@ -79,6 +79,51 @@ describe("the scene", () => {
     expect(size).toBeCloseTo(Math.SQRT2, 6); // 1000 mm sides are 1 m
     const withUnit = setField(arm(), "link1", "geometry.0.mesh.unit", "mm");
     expect(buildScene(withUnit, none).status.meshesMissing).toEqual(["base_link/body: file not opened", "link1/body: file not opened"]);
+  });
+
+  it("decodes a file once and shares it between links and rebuilt scenes (#333)", () => {
+    const bytes = stl([[0, 0, 0], [1000, 0, 0], [0, 1000, 0]]);
+    let d = setField(arm(), "link1", "geometry.0.mesh.unit", "mm");
+    d = setField(d, "link1", "geometry.0.mesh.path", "meshes/copy.stl");
+    // Two paths with the same bytes, as an archive gives them (one blob per digest).
+    const meshes = new Map([["meshes/base.stl", bytes], ["meshes/link1.stl", bytes], ["meshes/copy.stl", bytes]]);
+    const drawn = (root: THREE.Object3D) => {
+      const found: THREE.BufferGeometry[] = [];
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh && mesh.userData.geometry && mesh.geometry.type === "BufferGeometry") found.push(mesh.geometry);
+      });
+      return found;
+    };
+    const first = buildScene(d, { ...none, meshes });
+    expect(first.status.meshesShown).toBe(2);
+    const [a, b] = drawn(first.root);
+    expect(a).toBe(b);
+    const again = drawn(buildScene(d, { ...none, meshes, selected: "link1" }).root);
+    expect(again[0]).toBe(a);
+    expect(meshBytes(d, meshes)).toBe(bytes.byteLength); // counted once
+    // Released with the project's files: the next scene decodes them again.
+    releaseMeshes([bytes]);
+    expect(drawn(buildScene(d, { ...none, meshes }).root)[0]).not.toBe(a);
+  });
+
+  it("draws meshes as their bounding boxes in the light view (#333)", () => {
+    const meshes = new Map([["meshes/base.stl", stl([[0, 0, 0], [1000, 0, 0], [0, 1000, 500]])]]);
+    const { root, status } = buildScene(arm(), { ...none, meshes, light: true });
+    expect(status.meshesShown).toBe(1);
+    expect(status.meshesBoxed).toBe(1);
+    root.updateMatrixWorld(true);
+    const boxes: THREE.Vector3[] = [];
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.userData.geometry && mesh.geometry.type === "BoxGeometry")
+        boxes.push(new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()));
+    });
+    expect(boxes).toHaveLength(1);
+    // 1 m x 1 m x 0.5 m in ROS axes; the scene turns z up into three.js y up.
+    expect(boxes[0].toArray().map((v) => Number(v.toFixed(6)))).toEqual([1, 0.5, 1]);
+    // Back to the full view: the mesh itself, decoded again.
+    expect(buildScene(arm(), { ...none, meshes }).status.meshesBoxed).toBeUndefined();
   });
 
   it("draws boxes, spheres and cylinders", () => {

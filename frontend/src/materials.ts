@@ -85,7 +85,8 @@ export function prepareMaterials(root: THREE.Object3D): void {
 export function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
-    mesh.geometry?.dispose?.();
+    // Geometry decoded from a project's file is shared by every scene built from it (#333).
+    if (!mesh.geometry?.userData?.shared) mesh.geometry?.dispose?.();
     if (!mesh.material) return;
     for (const material of [mesh.material].flat()) {
       for (const value of Object.values(material)) {

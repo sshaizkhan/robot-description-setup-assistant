@@ -7,6 +7,12 @@
  * Nothing is placed by a guess: a link whose joint has no origin yet, a frame without a
  * transform and a mesh without a unit or bytes are left out and listed, so that the view can say
  * the geometry is partial.
+ *
+ * Mesh files are decoded once (#333). The scene is built again on every selection and edit, and
+ * a project names the same bytes for many links (the archive keeps one blob per digest), so the
+ * decoded geometry is kept by the bytes and shared by every mesh drawn from them. It is freed by
+ * releaseMeshes when the project's files change. In the light view a mesh is drawn as its
+ * bounding box, and only the box is kept: what a tab that ran out of memory opens in.
  */
 import * as THREE from "three";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
@@ -77,6 +83,8 @@ export function place(d: RobotDefinition, values: Record<string, number> = {}): 
 export interface SceneStatus {
   unplaced: string[]; // entity ids that are not drawn, because where they are is unknown
   meshesShown: number;
+  /** Meshes drawn as boxes in the light view. */
+  meshesBoxed?: number;
   meshesMissing: string[]; // "link1/body: no length unit", "base_link/body: file not opened"
 }
 
@@ -95,6 +103,8 @@ export interface SceneOptions {
   labelOf?: (id: string) => string;
   /** What is drawn (#303): visual and collision geometry, and the mass overlay. */
   layers?: Layers;
+  /** Meshes drawn as their bounding boxes, to save memory (#333). */
+  light?: boolean;
 }
 
 export interface Layers {
@@ -178,9 +188,72 @@ function meshGeometry(g: Geometry, bytes: Uint8Array): THREE.BufferGeometry | nu
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) parts.push(mesh.geometry as THREE.BufferGeometry);
     });
+    for (const extra of parts.slice(1)) extra.dispose();
     return parts[0] ?? null;
   }
   return null;
+}
+
+/** What the bytes of one file decode to, by the reader (the extension): geometry, or its box. */
+type Decoded = { geometry: THREE.BufferGeometry | null; box?: THREE.Box3 | null; unreadable?: boolean };
+const decoded = new WeakMap<Uint8Array, Map<string, Decoded>>();
+
+function readerOf(g: Geometry): string {
+  return (g.mesh?.path ?? "").toLowerCase().split(".").pop() ?? "";
+}
+
+function decode(g: Geometry, bytes: Uint8Array): THREE.BufferGeometry | null {
+  try {
+    const geometry = meshGeometry(g, bytes);
+    if (geometry) geometry.userData.shared = true;
+    return geometry;
+  } catch {
+    return null;
+  }
+}
+
+/** The geometry of the bytes, decoded once and shared: a mesh drawn from it must not dispose it. */
+export function sharedGeometry(g: Geometry, bytes: Uint8Array, light = false): Decoded {
+  const reader = readerOf(g);
+  let byReader = decoded.get(bytes);
+  if (!byReader) decoded.set(bytes, (byReader = new Map()));
+  let found = byReader.get(reader);
+  if (!found) byReader.set(reader, (found = { geometry: null }));
+  if (light) {
+    if (found.box === undefined && !found.unreadable) {
+      const geometry = found.geometry ?? decode(g, bytes);
+      geometry?.computeBoundingBox();
+      found.box = geometry?.boundingBox?.clone() ?? null;
+      found.unreadable = !geometry;
+    }
+    // The light view keeps the box and nothing else: the decoded triangles are let go.
+    found.geometry?.dispose();
+    found.geometry = null;
+  } else if (!found.geometry && !found.unreadable) {
+    found.geometry = decode(g, bytes);
+    found.unreadable = !found.geometry;
+  }
+  return found;
+}
+
+/** Free the decoded geometry of files the page no longer holds (#333). */
+export function releaseMeshes(files: Iterable<Uint8Array>): void {
+  for (const bytes of files) {
+    for (const found of decoded.get(bytes)?.values() ?? []) found.geometry?.dispose();
+    decoded.delete(bytes);
+  }
+}
+
+/** Bytes of the mesh files a definition draws, each file counted once. */
+export function meshBytes(d: RobotDefinition, meshes: ReadonlyMap<string, Uint8Array> | undefined): number {
+  const seen = new Set<Uint8Array>();
+  for (const link of d.links ?? []) {
+    for (const g of link.geometry ?? []) {
+      const bytes = g.shape === "mesh" && g.mesh?.path ? meshes?.get(g.mesh.path) : undefined;
+      if (bytes) seen.add(bytes);
+    }
+  }
+  return [...seen].reduce((sum, bytes) => sum + bytes.byteLength, 0);
 }
 
 function shape(g: Geometry, link: string, selected: boolean, options: SceneOptions, status: SceneStatus, as: "visual" | "collision"): THREE.Object3D | null {
@@ -203,11 +276,15 @@ function shape(g: Geometry, link: string, selected: boolean, options: SceneOptio
       status.meshesMissing.push(`${where}: file not opened`);
       return null;
     }
-    try {
-      geometry = meshGeometry(g, bytes);
-    } catch {
-      geometry = null;
-    }
+    const found = sharedGeometry(g, bytes, options.light);
+    if (options.light && found.box) {
+      // A box where the mesh is, with the size and place the mesh has, drawn in its own geometry.
+      const size = found.box.getSize(new THREE.Vector3());
+      geometry = new THREE.BoxGeometry(Math.max(size.x, 1e-6), Math.max(size.y, 1e-6), Math.max(size.z, 1e-6));
+      const centre = found.box.getCenter(new THREE.Vector3());
+      geometry.translate(centre.x, centre.y, centre.z);
+      status.meshesBoxed = (status.meshesBoxed ?? 0) + 1;
+    } else geometry = found.geometry;
     if (!geometry) {
       status.meshesMissing.push(`${where}: this view cannot read the file`);
       return null;
